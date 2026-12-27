@@ -1,0 +1,21 @@
+# Sample loan policy
+
+**Made up for this project.** These are not the rules of any real patpedhi.
+Replace the limits after talking to someone who handles loans.
+
+## 1. Purpose
+1.1 This policy guides how a loan application is reviewed.
+
+## 2. Documents
+2.1 Every application must include a salary slip.
+
+## 3. Checking details
+3.1 The officer must check the values read from each document and correct any that are wrong.
+
+## 4. Repayment capacity
+4.1 Loan EMIs already deducted from salary must not be more than 40% of gross monthly salary.
+An application over this limit needs closer review. It is not rejected automatically.
+
+## 5. Decision
+5.1 Only a loan officer may approve or reject an application.
+5.2 The officer must record a reason for every decision.
