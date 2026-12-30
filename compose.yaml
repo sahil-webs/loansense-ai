@@ -1,0 +1,47 @@
+# Start everything: docker compose up --build
+# Ports are open to this computer only. Going online needs HTTPS first.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: loansense
+      POSTGRES_USER: loansense
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set a password}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loansense"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: loansense
+    environment:
+      DATABASE_URL: postgresql+psycopg://loansense:${POSTGRES_PASSWORD}@db/loansense
+    volumes:
+      - uploads:/app/storage
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      retries: 20
+
+  ui:
+    image: loansense
+    command: python -m streamlit run ui/app.py --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
+    environment:
+      LOANSENSE_API: http://api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  database:
+  uploads:

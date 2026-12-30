@@ -15,21 +15,38 @@ policy rule, drafts a memo, and waits for the loan officer to decide.
    be checked before the review can run.
 5. Run the review. It calculates the new EMI, checks that all EMIs together are at most 40% of
    salary, shows the policy clause, and drafts a memo.
-6. Approve or reject, with a reason. Every change is logged.
+6. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
-## Run it
+Officers handle loans. Admins add and disable users, and cannot see or decide loans.
 
-Tested with Python 3.13. On Windows, activate with `.venv\Scripts\activate` instead.
+## Run it with Docker
+
+This starts PostgreSQL, the API and the screen. You need Docker Desktop. Copy `.env.example` to `.env`,
+write a password in it, then run:
+
+```bash
+docker compose up --build
+```
+
+In a second terminal, create the first admin:
+
+```bash
+docker compose exec api python -m api.create_user sahil admin
+```
+
+Open http://localhost:8501, sign in, and add an officer. Sign in as the officer to review loans.
+`docker compose down` stops everything and keeps the data.
+
+## Run it without Docker
+
+This uses a SQLite file in `storage/`. Tested with Python 3.13. On Windows, activate with
+`.venv\Scripts\activate` instead.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-Start the API:
-
-```bash
+python -m api.create_user sahil admin
 python -m uvicorn api.main:app
 ```
 
@@ -46,6 +63,9 @@ Run the tests:
 ```bash
 python -m pytest
 ```
+
+They use SQLite. To run them on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name
+ends in `_test`. Everything in it is deleted.
 
 ## How well it reads slips
 
@@ -105,7 +125,8 @@ Add `--random` or `--unseen` to the last command for the other two scores.
 | Folder | What it holds |
 | --- | --- |
 | `ui/` | Officer's screen (Streamlit) |
-| `api/` | FastAPI routes and database |
+| `api/` | FastAPI routes, sign in and database |
+| `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |
 | `agent/` | Policy rule and memo template |
 | `data/` | Fake salary slip generators and samples |
@@ -115,7 +136,10 @@ Add `--random` or `--unseen` to the last command for the other two scores.
 
 ## Known limits
 
-- No login: the officer's name is typed in, so the log cannot prove who acted. Do not put this online yet.
+- Do not put this online yet. It has no HTTPS, and no limit on requests from one address.
+- Five wrong passwords lock an account for 15 minutes. This slows down guessing, but it also lets
+  someone lock an officer out on purpose.
+- Uploaded files are not encrypted, and nobody can reset their own password yet.
 - The page type check is weak on new layouts (see above). It is a warning, not a safeguard.
 - Pages turned sideways, and labels in Marathi or Hindi, have not been tested.
 - The new EMI uses the reducing balance method. Some lenders use a flat rate, which costs more.

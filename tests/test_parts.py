@@ -7,7 +7,7 @@ from fpdf import FPDF
 from PIL import Image
 
 from agent.rules import calculate_emi, check_emi
-from api.main import MIN_CONFIDENCE
+from api.applications import MIN_CONFIDENCE
 from data.make_slip import make_slip
 from data.slips import Slip, damage, to_picture, two_sided
 from dl.extract import UnreadableDocument, read_rows, text_to_rows

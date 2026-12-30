@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from statistics import median
 
-from api.main import MIN_CONFIDENCE
+from api.applications import MIN_CONFIDENCE
 from data import slips
 from dl import ocr
 from dl.fields import extract_fields

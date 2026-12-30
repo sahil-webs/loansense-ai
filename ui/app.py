@@ -1,4 +1,4 @@
-"""The loan officer's screen. It only talks to the API, never to the database."""
+"""The screen for officers and admins. It only talks to the API, never to the database."""
 import os
 
 import requests
@@ -8,40 +8,96 @@ API = os.environ.get("LOANSENSE_API", "http://127.0.0.1:8000")
 FIELD_NAMES = {"gross_salary": "Gross monthly salary (Rs.)", "loan_emi": "Existing loan EMI (Rs.)"}
 
 
-def call(method, path, **kwargs):
-    """Call the API, keep the updated application, and redraw the screen.
-
-    If something goes wrong, show it and return the error code.
-    """
+def send(method, path, **kwargs):
+    """Call the API. If something goes wrong, show it. Return the response, or None."""
+    token = st.session_state.get("user", {}).get("token")
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        response = requests.request(method, API + path, timeout=30, **kwargs)
+        response = requests.request(method, API + path, headers=headers, timeout=30, **kwargs)
     except requests.RequestException:
         st.error("Cannot reach the API. Is it running?")
         return None
-    if not response.ok:
-        try:
-            detail = response.json()["detail"]
-        except (ValueError, KeyError):
-            detail = "Something went wrong in the API."
-        if isinstance(detail, list):  # validation errors come as a list
-            detail = "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in detail)
-        st.error(detail)
-        return response.status_code
-    st.session_state.application = response.json()
-    st.rerun()
+    if response.ok:
+        return response
+    if response.status_code == 401 and token:  # the session ended
+        st.session_state.clear()
+        st.rerun()
+    try:
+        detail = response.json()["detail"]
+    except (ValueError, KeyError):
+        detail = "Something went wrong in the API."
+    if isinstance(detail, list):  # validation errors come as a list
+        detail = "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in detail)
+    st.error(detail)
+    return response
+
+
+def call(method, path, **kwargs):
+    """Send a change, keep the updated application, and redraw the screen."""
+    response = send(method, path, **kwargs)
+    if response is not None and response.ok:
+        st.session_state.application = response.json()
+        st.rerun()
+    return response
+
+
+def login_page():
+    with st.form("login"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        if st.form_submit_button("Sign in"):
+            response = send("POST", "/auth/login", json={"username": username, "password": password})
+            if response is not None and response.ok:
+                st.session_state.user = response.json()
+                st.rerun()
+
+
+def users_page(me):
+    st.subheader("Users")
+    response = send("GET", "/users")
+    if response is None or not response.ok:
+        return
+    for user in response.json():
+        name, role, button = st.columns([3, 2, 2])
+        name.text(user["username"])
+        role.text(user["role"] if user["active"] else f"{user['role']} (disabled)")
+        action = "Disable" if user["active"] else "Enable"
+        if user["username"] != me["username"] and button.button(action, key=f"user-{user['id']}"):
+            changed = send("PATCH", f"/users/{user['id']}", json={"active": not user["active"]})
+            if changed is not None and changed.ok:
+                st.rerun()
+    with st.form("new-user", clear_on_submit=True):
+        st.markdown("#### Add a user")
+        username = st.text_input("Username")
+        password = st.text_input("Password (at least 10 characters)", type="password")
+        role = st.radio("Role", ["officer", "admin"])
+        if st.form_submit_button("Add user"):
+            added = send("POST", "/users",
+                         json={"username": username, "password": password, "role": role})
+            if added is not None and added.ok:
+                st.rerun()
 
 
 st.title("LoanSense AI")
 st.warning("Fake data only. Never upload real member records, Aadhaar or PAN.")
-officer = st.sidebar.text_input("Your name (loan officer)")
+me = st.session_state.get("user")
+if me is None:
+    login_page()
+    st.stop()
+st.sidebar.text(f"Signed in as {me['username']} ({me['role']})")
+if st.sidebar.button("Sign out"):
+    send("POST", "/auth/logout")
+    st.session_state.clear()
+    st.rerun()
+if me["role"] == "admin":
+    users_page(me)
+    st.stop()
+
 if st.sidebar.button("New application"):
     st.session_state.pop("application", None)
 open_id = st.sidebar.number_input("Application number", min_value=1, step=1)
 if st.sidebar.button("Open"):
     call("GET", f"/applications/{open_id}")
-if not officer.strip():
-    st.info("Enter your name on the left to start.")
-    st.stop()
 
 application = st.session_state.get("application")
 if application is None:
@@ -53,7 +109,7 @@ if application is None:
         if st.form_submit_button("Create application"):
             call("POST", "/applications",
                  json={"applicant_name": name, "amount": amount, "annual_rate": rate,
-                       "months": months, "officer": officer})
+                       "months": months})
     st.stop()
 
 path = f"/applications/{application['id']}"
@@ -67,11 +123,13 @@ if application["status"] == "new":
         def upload(confirmed):
             with st.spinner("Reading the slip..."):
                 return call("POST", path + "/documents",
-                            data={"officer": officer, "confirmed": confirmed},
+                            data={"confirmed": confirmed},
                             files={"file": (slip.name, slip.getvalue())})
 
-        if st.button("Upload and read") and upload(confirmed=False) == 409:
-            st.session_state.not_a_slip = slip.file_id
+        if st.button("Upload and read"):
+            response = upload(confirmed=False)
+            if response is not None and response.status_code == 409:
+                st.session_state.not_a_slip = slip.file_id
         if st.session_state.get("not_a_slip") == slip.file_id:
             if st.button("I checked: it is a salary slip"):
                 upload(confirmed=True)
@@ -91,11 +149,11 @@ for field in application["fields"]:
                        f"saved by {field['corrected_by']}")
         if st.form_submit_button("Save value", disabled=decided):
             call("PATCH", f"/fields/{field['id']}",
-                 json={"value": value.replace(",", ""), "officer": officer})
+                 json={"value": value.replace(",", "")})
 
 if application["status"] == "extracted":
     if st.button("Run review", type="primary"):
-        call("POST", path + "/review", json={"officer": officer})
+        call("POST", path + "/review")
     st.stop()
 
 st.markdown("#### Rule check")
@@ -121,4 +179,4 @@ else:
                 st.error("Choose approved or rejected.")
             else:
                 call("POST", path + "/decision",
-                     json={"decision": choice, "reason": reason, "officer": officer})
+                     json={"decision": choice, "reason": reason})
