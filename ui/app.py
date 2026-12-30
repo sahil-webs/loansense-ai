@@ -224,8 +224,10 @@ st.markdown("#### Check the values")
 for field in application["fields"]:
     label = FIELD_NAMES[field["name"]]
     if field["name"] == "existing_emi" and field["needs_check"]:
-        st.warning(f"The salary slip shows an EMI of Rs. {values['loan_emi'] or '?'}, but the credit "
-                   f"report shows Rs. {values['report_emi'] or '?'}. Find out why, then enter the "
+        slip, report = (f"{float(values[name]):,.2f}" if values[name] else "?"
+                        for name in ("loan_emi", "report_emi"))
+        st.warning(f"The salary slip shows an EMI of Rs. {slip}, but the credit report shows "
+                   f"Rs. {report}. Find out why, then enter the "
                    "total of all EMIs.")
     elif field["value"] is None:
         st.warning(f"{label} was not found. Please type it in and save.")

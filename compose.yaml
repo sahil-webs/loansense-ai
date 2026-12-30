@@ -20,6 +20,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://loansense:${POSTGRES_PASSWORD}@db/loansense
       OLLAMA_URL: http://host.docker.internal:11434  # Ollama runs on this computer, not in Docker
+      LOANSENSE_MODEL: ${LOANSENSE_MODEL:-qwen3.5:4b}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

@@ -7,7 +7,29 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
 
 **Fake data only.** Never use real member records, Aadhaar or PAN. The system advises; a person decides.
 
-## What works now
+<img src="docs/images/review.png" width="560" alt="A finished review: one rule needs closer review, two are OK, with a draft memo and AI notes">
+
+Here the salary slip showed an EMI of Rs. 12,000, but the credit report showed Rs. 15,500. The app does not guess:
+
+<img src="docs/images/hidden_loan.png" width="560" alt="A warning that the slip and the credit report show different EMIs">
+
+## Results
+
+| Part | Result | Weak point |
+| --- | --- | --- |
+| Reading slips | 143 of 240 values on 5 unseen layouts, 1 wrong | 96 values not found, so the officer types them |
+| Page type check | 9 of 81 wrong pages accepted | 9 of 27 good slips need a click to confirm |
+| Credit report | 180 of 180 values | Only one layout, made by us |
+| Policy search | Right clause in the top 5 for 38 of 41 questions | 3 missed, including one that asks about "CIBIL" |
+| Policy answers | Right clause named for 36 of 41, none wrong | Gives up on 5 |
+| Risk model demo | ROC-AUC 0.783 | Wrongly flags 42% of good payers |
+
+[How each part was measured](docs/evaluation.md) and the [risk model report](docs/risk_model.md).
+
+**Built with** Python, FastAPI, PostgreSQL, SQLAlchemy, Alembic, Streamlit, LangGraph, Ollama (Qwen 3.5), ONNX
+Runtime, RapidOCR, PyTorch, XGBoost, MLflow, Docker and GitHub Actions.
+
+## What it does
 
 1. Create an application with the loan amount, interest rate and months.
 2. Upload a salary slip: a typed or scanned PDF, a photo (PNG, JPG) or a text file. OCR reads scans
@@ -32,6 +54,8 @@ does not answer. All of this runs on your own computer, and nothing is sent out.
 There is also a separate **risk model demo**: XGBoost on a public credit card dataset, with reasons for
 each score. It never scores an applicant and is not part of any decision. See the
 [model report](docs/risk_model.md).
+
+<img src="docs/images/policy.png" width="560" alt="A policy question, a short answer, and the clause it came from">
 
 Officers handle loans. Admins add and disable users, and cannot see or decide loans.
 
@@ -81,8 +105,22 @@ python -m pytest
 ```
 
 GitHub runs them on every push, on SQLite and PostgreSQL. On your computer they use SQLite. To run them
-on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name
-ends in `_test`. Everything in it is deleted.
+on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name ends in `_test`. Everything in it is deleted.
+
+## Turn on the AI text
+
+This is free. Install [Ollama](https://ollama.com/download), then download the model once (about 3 GB):
+
+```bash
+ollama pull qwen3.5:4b
+```
+
+It needs about 5 GB of free memory. On a computer with 8 GB in total, pull `qwen3.5:2b` and set
+`LOANSENSE_MODEL=qwen3.5:2b` before starting the API. Without Ollama, the app shows the
+closest clauses and leaves the notes out of the memo.
+
+With Docker, Ollama still runs on the computer itself. Put `LOANSENSE_MODEL` in `.env` if you need the smaller
+model. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` so that Docker can reach it, behind a firewall.
 
 ## The review workflow
 
@@ -119,122 +157,6 @@ and cannot see or change an application:
 python -m agent.practice "Can someone who earns 40000 and pays an EMI of 12000 borrow 100000 for 24 months?"
 ```
 
-## How well it reads slips
-
-Measured on fake slips with simulated scanning, blur, tilt and shadow. "Unseen" layouts were always
-made after the reader was frozen, and it was not changed after scoring them.
-
-| Reader | Layouts | Correct | Not found | Wrong |
-| --- | --- | --- | --- | --- |
-| Version 1: labels and word order | 3 practice | 179 of 180 | 1 | 0 |
-| | 4 unseen | 114 of 240 | 126 | 0 |
-| Version 2: position on the page | 7 practice (the 3 above and the 4 that were unseen) | 248 of 252 | 4 | 0 |
-| | 5 new unseen | 143 of 240 | 96 | 1 |
-
-The two unseen scores use different layouts, so they are not a direct comparison. The one wrong value
-had a confidence of 0.79, below the 0.90 limit, so the officer has to check it. On the new layouts, 52
-of the 144 values found were flagged this way.
-
-Version 2 does not find values above their labels, a "Society Loan" label, or the right salary when a
-slip shows both the full rate and the amount earned. These are not real slips or real photos, so expect
-different results on those.
-
-Run it again:
-
-```bash
-python -m eval.ocr_accuracy --group practice --slips 6
-python -m eval.ocr_accuracy --group unseen --slips 8
-```
-
-## How well it recognises page types
-
-Two methods sort pages into salary slip, bank statement, loan form or other. Both were frozen before
-the 12 unseen layouts were written, and neither was changed after scoring them.
-
-| Unseen layouts | Key phrases after OCR (in the app) | Image model (transfer learning) |
-| --- | --- | --- |
-| Correct kind | 54 of 108 (50%) | 176 of 288 (61%) |
-| Salary slips the officer had to confirm | 9 of 27 (33%) | 24 of 72 (33%) |
-| Other pages accepted as salary slips | 9 of 81 (11%) | 56 of 216 (26%) |
-
-The app uses key phrases because accepting a wrong page is the worse mistake, and that method does it
-less often. It also needs no extra model. With only 12 layouts, mostly all right or all wrong, these
-differences are not certain.
-
-How the image model is checked matters more than the model. On the practice layouts it scored 204 of
-204 with a random split, but 248 of 408 when each layout was kept out of its own training.
-
-```bash
-python -m eval.page_type_accuracy --pages 9
-pip install -r requirements-train.txt
-python -m dl.train_page_type
-```
-
-Add `--random` or `--unseen` to the last command for the other two scores.
-
-## How well it reads credit reports
-
-On 60 made-up reports (30 scans, 30 photos), it read every score, EMI total and overdue amount
-correctly. These use the same layout the reader was written for, so this does not show how it would do
-on a real report. Run it with `python -m eval.credit_report_accuracy`.
-
-## How well it searches the policy
-
-51 questions, written before the search was built. The policy answers 41 of them. This is how often the
-right clause was found:
-
-| Search | First | In the top 5 |
-| --- | --- | --- |
-| Keywords (BM25) | 14 | 25 |
-| **Meaning (embeddings)** | 25 | 38 |
-| Hybrid (both, joined by rank) | 20 | 32 |
-
-Hybrid search is often recommended, but it was worse here: officers rarely use the policy's own words, so
-the keyword ranking pulls good results down. The app uses meaning search. The policy and the questions have
-the same author, so expect lower scores on real questions.
-
-Search alone cannot tell that the policy has no answer: "How do I reset my app password?" also has a closest
-clause. That needs the written answers.
-
-```bash
-python -m eval.policy_search
-```
-
-## How well it answers policy questions
-
-The written answers were tested once on the same 51 questions. The prompt was tuned on 18 other questions.
-
-| | Qwen 3.5 4B (default) | Qwen 3.5 2B |
-| --- | --- | --- |
-| Right clause named, of 41 | 36 | 25 |
-| Wrong clause named | 0 | 0 |
-| Gave up although the policy answers | 5 | 16 |
-| Correctly said "not found", of 10 | 9 | 10 |
-| Middle time per answer, 4 processor cores | 9 s | 4 s |
-
-The tenth "not found" answer of the 4B model said that the policy does not cover the question, but named clauses
-anyway. All its other answers on this test were read by hand and agree with the policy. In tuning it
-did make a mistake: it refused a six-week-old salary slip although the limit is two months. So the app
-always shows the clause beside the answer.
-
-Asking the model to write its answer *before* listing its sources mattered most. With the sources first, small
-models often wrote a correct answer beside an empty list.
-
-```bash
-python -m eval.policy_answers
-```
-
-### Turn on written answers
-
-This is free. Install [Ollama](https://ollama.com/download), then download the model once (about 3 GB):
-
-```bash
-ollama pull qwen3.5:4b
-```
-
-It needs about 5 GB of free memory. On a computer with 8 GB in total, pull `qwen3.5:2b` and set
-`LOANSENSE_MODEL=qwen3.5:2b` before starting the API. Without Ollama, the app shows the closest clauses.
-
 ## The risk model
 
 ROC-AUC 0.783 on 5,993 people it never saw. It catches 79% of defaulters but wrongly flags 42% of good
@@ -263,7 +185,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 | `rag/` | Policy search and written answers |
 | `ml/` | Risk model demo: data, training and scores |
 | `eval/` | Scoring how well documents are read |
-| `docs/` | Sample policy and risk model report |
+| `docs/` | Sample policy, evaluation and risk model report |
 | `tests/` | Tests |
 
 ## Known limits
@@ -272,7 +194,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 - Five wrong passwords lock an account for 15 minutes. This slows down guessing, but it also lets
   someone lock an officer out on purpose.
 - Uploaded files are not encrypted, and nobody can reset their own password yet.
-- The page type check is weak on new layouts (see above). It is a warning, not a safeguard.
+- The page type check is weak on new layouts (see the evaluation). It is a warning, not a safeguard.
 - Pages turned sideways, and labels in Marathi or Hindi, have not been tested.
 - The new EMI uses the reducing balance method. Some lenders use a flat rate, which costs more.
 - The amount, rate and months cannot be edited after an application is created.
@@ -282,6 +204,5 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 - Matching EMI totals do not prove that no loan is hidden: loans from people or lenders outside the
   bureau appear in neither document.
 - AI text can be wrong: the policy answers and the notes in the memo. Neither is used in a rule check.
-- With Docker, the API looks for Ollama on the host computer. This has not been tested yet.
 - Most policy clauses are only for reading. The app checks the ones listed at the top of the policy.
 - OCR, policy search and the written text use ready-made models.
