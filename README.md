@@ -92,7 +92,8 @@ python -m api.create_user sahil admin
 python -m uvicorn api.main:app
 ```
 
-Then open http://127.0.0.1:8000 and sign in. Try the slips in `data/samples`. API docs are at http://127.0.0.1:8000/docs.
+Then open http://127.0.0.1:8000 and sign in. Try the 14 loan cases in
+[`data/cases`](data/cases/README.md), which say what result to expect. API docs are at http://127.0.0.1:8000/docs.
 
 Run the tests:
 
@@ -208,7 +209,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 | `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |
 | `agent/` | Policy rules, review workflow, memo and practice agent |
-| `data/` | Fake salary slip and credit report generators, and samples |
+| `data/` | Fake salary slip and credit report generators, samples, and complete loan cases |
 | `rag/` | Policy search, written answers and the chatbot |
 | `ml/` | Risk model demo: data, training and scores |
 | `eval/` | Scoring how well documents are read |
