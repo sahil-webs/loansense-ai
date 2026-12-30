@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { api, messageOf, type EmiResult, type Loan } from "../lib/api";
 import { rupees } from "../lib/format";
-import Dial from "./Dial";
+import Meter from "./Meter";
 import { ErrorNote } from "./ui";
 
 interface SliderProps {
@@ -13,15 +13,15 @@ function Slider({ label, value, min, max, step, unit, onChange }: SliderProps) {
   // A real case can be outside the usual range.
   const low = Math.min(min, value);
   const high = Math.max(max, value);
+  const shown = unit ? `${value}${unit}` : rupees(value);
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-4">
-        <label htmlFor={id} className="text-sm font-medium text-slate-200">{label}</label>
-        <output htmlFor={id} className="text-lg font-semibold tabular-nums">{unit ? `${value}${unit}` : rupees(value)}</output>
+      <div className="flex justify-between gap-4">
+        <label htmlFor={id} className="text-sm font-medium">{label}</label>
+        <output htmlFor={id} className="font-medium tabular-nums">{shown}</output>
       </div>
-      <input id={id} type="range" min={low} max={high} step={step} value={value} aria-valuetext={unit ? `${value}${unit}` : rupees(value)}
-        onChange={(event) => onChange(event.target.valueAsNumber)}
-        style={{ "--filled": `${((value - low) / (high - low)) * 100}%` } as React.CSSProperties} />
+      <input id={id} type="range" min={low} max={high} step={step} value={value} aria-valuetext={shown}
+        onChange={(event) => onChange(event.target.valueAsNumber)} className="mt-1 w-full" />
     </div>
   );
 }
@@ -46,9 +46,8 @@ export default function Calculator({ start = EXAMPLE }: { start?: Loan }) {
     return () => { clearTimeout(wait); request.abort(); };
   }, [loan]);
 
-  const over = result !== null && Number(result.share) > Number(result.limit);
   return (
-    <div className="glass grid gap-8 p-6 md:grid-cols-2 md:gap-14 md:p-10">
+    <div className="panel grid gap-8 p-6 md:grid-cols-2 md:gap-12">
       <div className="space-y-5">
         <Slider label="Monthly salary" value={loan.salary} min={10000} max={150000} step={1000} onChange={set("salary")} />
         <Slider label="EMIs paid now" value={loan.existing_emi} min={0} max={60000} step={500} onChange={set("existing_emi")} />
@@ -56,24 +55,16 @@ export default function Calculator({ start = EXAMPLE }: { start?: Loan }) {
         <Slider label="Time to repay" value={loan.months} min={6} max={60} step={1} unit=" months" onChange={set("months")} />
         <Slider label="Interest a year" value={loan.annual_rate} min={6} max={24} step={0.25} unit="%" onChange={set("annual_rate")} />
       </div>
-      <div className="flex flex-col justify-center gap-6" aria-live="polite">
+      <div className="space-y-6" aria-live="polite">
         <ErrorNote>{error}</ErrorNote>
         {result && !error && (
           <>
-            <Dial share={Number(result.share)} limit={Number(result.limit)} />
-            <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="rounded-2xl bg-white/8 p-4">
-                <p className="text-sm text-slate-300">EMI for this loan</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{rupees(result.new_emi)}</p>
-              </div>
-              <div className="rounded-2xl bg-white/8 p-4">
-                <p className="text-sm text-slate-300">Largest loan that fits</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{rupees(result.largest_loan)}</p>
-              </div>
-            </div>
-            <p className={`text-center font-medium ${over ? "text-rose-200" : "text-emerald-200"}`}>
-              {over ? "Over the limit in the policy. An officer must look closer." : "Within the EMI limit in the policy."}
-            </p>
+            <Meter share={Number(result.share)} limit={Number(result.limit)} />
+            <dl className="divide-y divide-line border-y border-line">
+              {[["EMI for this loan", result.new_emi], ["Largest loan that fits", result.largest_loan]].map(([name, amount]) => (
+                <div key={name} className="flex justify-between py-3"><dt>{name}</dt><dd className="font-medium tabular-nums">{rupees(amount)}</dd></div>
+              ))}
+            </dl>
           </>
         )}
       </div>

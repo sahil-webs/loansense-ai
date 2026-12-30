@@ -1,4 +1,4 @@
-"""The chatbot, Sikka.
+"""The chatbot.
 
 Plain code sorts each message and reads its numbers. Small models were tried for this first, and often got it
 wrong. Loans are then checked by the policy rules, and policy questions are answered from the clauses by the AI.

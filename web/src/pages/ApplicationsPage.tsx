@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronRight, Plus, Search } from "lucide-react";
-import { motion } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
-import { ErrorNote, Modal, rise, statusName, StatusTag } from "../components/ui";
+import { ErrorNote, Modal, statusName, StatusTag } from "../components/ui";
 import { api, messageOf, type Application, type Row, type Status } from "../lib/api";
 import { rupees } from "../lib/format";
 
@@ -26,7 +24,7 @@ function NewApplication({ onClose }: { onClose: () => void }) {
   };
   return (
     <Modal title="New application" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={submit} className="space-y-4">
         <div>
           <label htmlFor="name" className="field-label">Applicant name</label>
           <input id="name" name="applicant_name" required maxLength={500} autoFocus autoComplete="off" className="field" />
@@ -46,7 +44,7 @@ function NewApplication({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <ErrorNote>{error}</ErrorNote>
-        <button disabled={busy} className="btn-primary w-full">Create application</button>
+        <button disabled={busy} className="btn-main w-full">Create application</button>
       </form>
     </Modal>
   );
@@ -61,53 +59,44 @@ export default function ApplicationsPage() {
   useEffect(() => { api<Row[]>("GET", "/applications").then(setRows, (problem) => setError(messageOf(problem))); }, []);
 
   const wanted = search.trim().toLowerCase();
-  const matching = (rows ?? []).filter((row) => row.applicant_name.toLowerCase().includes(wanted) || String(row.id) === wanted);
-  const shown = matching.filter((row) => !filter || row.status === filter);
-  const chip = (on: boolean) => `rounded-full border px-4 py-2 text-sm font-medium transition ${on
-    ? "border-emerald-300 bg-emerald-400 text-slate-950" : "border-white/20 bg-slate-950/60 hover:border-white/50"}`;
+  const shown = (rows ?? []).filter((row) => (!filter || row.status === filter)
+    && (row.applicant_name.toLowerCase().includes(wanted) || String(row.id) === wanted));
 
   return (
     <div className="page">
-      <motion.div {...rise} className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="title">Loan applications</h1>
-        <button onClick={() => setAdding(true)} className="btn-primary"><Plus size={18} /> New application</button>
-      </motion.div>
-      <div className="mt-8 space-y-4">
-        <div className="relative">
-          <Search size={18} className="pointer-events-none absolute left-4 top-3.5 z-10 text-slate-300" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search by name or number" placeholder="Search by name or number" className="field !bg-slate-950/70 pl-11" />
-        </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-          <button onClick={() => setFilter(null)} aria-pressed={!filter} className={chip(!filter)}>All {matching.length}</button>
-          {FILTERS.map((status) => (
-            <button key={status} onClick={() => setFilter(filter === status ? null : status)} aria-pressed={filter === status} className={chip(filter === status)}>
-              {statusName(status)} {matching.filter((row) => row.status === status).length}
-            </button>
-          ))}
-        </div>
-        <ErrorNote>{error}</ErrorNote>
-        <ul className="space-y-3">
-          {shown.map((row, index) => (
-            <motion.li key={row.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 10) * 0.04 }}>
-              <Link to={`/applications/${row.id}`} className="group flex items-center gap-4 rounded-2xl border border-white/15 bg-slate-950/75 p-4 transition hover:border-emerald-300 sm:px-6">
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-400/15 font-semibold text-emerald-200">{row.id}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-lg font-semibold">{row.applicant_name}</span>
-                  <span className="text-sm text-slate-300">{rupees(row.amount)} over {row.months} months</span>
-                </span>
-                <StatusTag status={row.status} />
-                <ChevronRight className="hidden text-slate-400 transition group-hover:translate-x-1 group-hover:text-emerald-300 sm:block" />
-              </Link>
-            </motion.li>
-          ))}
-        </ul>
-        {rows && shown.length === 0 && (
-          <div className="glass p-10 text-center">
-            <p className="text-lg font-semibold">{rows.length ? "No application matches." : "No applications yet"}</p>
-            {!rows.length && <p className="mt-2 text-slate-300">Create the first one, then add a salary slip and a credit report.</p>}
-          </div>
-        )}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h1>Loan applications</h1>
+        <button onClick={() => setAdding(true)} className="btn-main">New application</button>
       </div>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search by name or number" placeholder="Search by name or number" className="field sm:!w-72" />
+        <select value={filter ?? ""} onChange={(event) => setFilter((event.target.value || null) as Status | null)} aria-label="Status" className="field sm:!w-52">
+          <option value="">All statuses</option>
+          {FILTERS.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}
+        </select>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      {shown.length > 0 && (
+        <div className="panel overflow-x-auto">
+          <table className="w-full">
+            <thead><tr><th className="hidden sm:table-cell">No.</th><th>Applicant</th><th className="!text-right">Loan</th><th className="hidden sm:table-cell">Months</th><th>Status</th></tr></thead>
+            <tbody>
+              {shown.map((row) => (
+                <tr key={row.id} className="hover:bg-page">
+                  <td className="hidden tabular-nums text-muted sm:table-cell">{row.id}</td>
+                  <td className="break-words"><Link to={`/applications/${row.id}`} className="btn-text">{row.applicant_name}</Link></td>
+                  <td className="text-right tabular-nums">{rupees(row.amount)}</td>
+                  <td className="hidden tabular-nums sm:table-cell">{row.months}</td>
+                  <td><StatusTag status={row.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows && shown.length === 0 && (
+        <p className="panel p-8 text-center text-muted">{rows.length ? "No application matches." : "No applications yet. Create the first one to start."}</p>
+      )}
       {adding && <NewApplication onClose={() => setAdding(false)} />}
     </div>
   );

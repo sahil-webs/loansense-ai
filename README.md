@@ -7,9 +7,7 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
 
 **Fake data only.** Never use real member records, Aadhaar or PAN. The system advises; a person decides.
 
-<img src="docs/images/home.png" width="720" alt="The home page: a village under hills in the evening, with a gold coin as chatbot">
-
-<img src="docs/images/review.png" width="720" alt="A finished review: one rule needs a closer look, two are OK, and sliders show what loan would fit">
+<img src="docs/images/review.png" width="720" alt="A finished review: one rule needs a closer look, two are OK, with the draft memo below">
 
 Here the salary slip showed an EMI of Rs. 12,000, but the credit report showed Rs. 15,500. The app does not guess:
 
@@ -50,7 +48,7 @@ Runtime, RapidOCR, PyTorch, XGBoost, MLflow, Docker and GitHub Actions.
    it is not a low score.
 8. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
-Officers can also **ask Sikka**, the chatbot. It answers questions about the policy and names the clause, or
+Officers can also **ask the assistant**, a chatbot. It answers questions about the policy and names the clause, or
 checks a loan such as "Salary 40,000 and EMI 12,000. Can they borrow 1 lakh for 24 months?". It remembers the
 conversation, so "and for 36 months?" works too. It cannot see any application. All of this runs on your own
 computer, and nothing is sent out.
@@ -205,7 +203,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 
 | Folder | What it holds |
 | --- | --- |
-| `web/` | The website (React), with the Inter and Cormorant Garamond fonts |
+| `web/` | The website (React), with the Inter font |
 | `api/` | FastAPI routes, sign in and database |
 | `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |

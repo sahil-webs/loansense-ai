@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { motion } from "motion/react";
 import { Navigate, useLocation } from "react-router-dom";
-import { ErrorNote, rise } from "../components/ui";
+import { ErrorNote } from "../components/ui";
 import { api, messageOf, type User } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -28,30 +26,27 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-28">
-      <motion.div {...rise} className="glass w-full max-w-md p-7 sm:p-10">
-        <h1 className="font-serif text-4xl font-bold">Welcome back</h1>
-        <p className="mt-2 text-slate-300">Use the account your admin made for you.</p>
-        <form onSubmit={submit} className="mt-8 space-y-5">
+    <div className="mx-auto max-w-sm px-4 py-16">
+      <div className="panel p-6 sm:p-8">
+        <h1>Sign in</h1>
+        <p className="mt-1 text-sm text-muted">Loan review for society staff</p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="username" className="field-label">Username</label>
             <input id="username" name="username" autoComplete="username" autoCapitalize="none" autoFocus required className="field" />
           </div>
           <div>
-            <label htmlFor="password" className="field-label">Password</label>
-            <div className="relative">
-              <input id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required className="field pr-12" />
-              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 px-4 text-slate-300 hover:text-white">
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+            <div className="flex justify-between">
+              <label htmlFor="password" className="field-label">Password</label>
+              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} className="btn-text mb-1.5 text-sm">{show ? "Hide" : "Show"}</button>
             </div>
+            <input id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required className="field" />
           </div>
           <ErrorNote>{error}</ErrorNote>
-          <button disabled={busy} className="btn-primary w-full">
-            {busy ? <><LoaderCircle size={18} className="animate-spin" /> Signing in...</> : "Sign in"}
-          </button>
+          <button disabled={busy} className="btn-main w-full">{busy ? "Signing in..." : "Sign in"}</button>
         </form>
-      </motion.div>
+      </div>
+      <p className="mt-4 text-sm text-muted">Practice system with fake data. Never enter real member records, Aadhaar or PAN.</p>
     </div>
   );
 }

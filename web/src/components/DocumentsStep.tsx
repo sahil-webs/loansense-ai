@@ -1,6 +1,4 @@
 import { useRef, useState, type DragEvent } from "react";
-import { CircleCheck, FileText, FileUp } from "lucide-react";
-import { motion } from "motion/react";
 import { api, ApiError, messageOf, type Application } from "../lib/api";
 import { ErrorNote } from "./ui";
 
@@ -46,47 +44,38 @@ function DropBox({ application, onChange, title, hint, kind, path, needsConsent 
   };
 
   if (application.documents.includes(kind)) return (
-    <motion.div initial={{ scale: 0.96 }} animate={{ scale: 1 }} className="glass flex flex-col items-center justify-center gap-3 !border-emerald-300/60 p-8 text-center">
-      <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 200 }}><CircleCheck size={52} className="text-emerald-300" /></motion.span>
-      <p className="text-xl font-semibold">{title} read</p>
-      <p className="text-slate-300">You can check the values in the next step.</p>
-    </motion.div>
+    <div className="panel p-5">
+      <h2>{title}</h2>
+      <p className="mt-2 font-medium text-good">{title} read</p>
+      <p className="text-sm text-muted">You can check the values in the next step.</p>
+    </div>
   );
 
   return (
-    <div className="glass p-6">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="mt-1 text-sm text-slate-300">{hint}</p>
+    <div className="panel p-5">
+      <h2>{title}</h2>
+      <p className="mt-1 text-sm text-muted">{hint}</p>
       {needsConsent && (
-        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl bg-white/8 p-3 text-sm font-medium">
-          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="size-5 accent-emerald-400" />
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="size-4 accent-brand" />
           The applicant agreed to a credit check
         </label>
       )}
-      <button type="button" disabled={locked} onClick={() => input.current?.click()} onDragOver={(event) => { event.preventDefault(); if (!locked) setOver(true); }}
-        onDragLeave={() => setOver(false)} onDrop={drop}
-        className={`relative mt-4 flex h-52 w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl border-2 border-dashed p-4 transition ${
-          over ? "scale-[1.02] border-emerald-300 bg-emerald-400/15" : "border-white/30 enabled:hover:border-emerald-300 enabled:hover:bg-white/5"} ${locked && !busy ? "opacity-50" : ""}`}>
-        {busy && file ? (
+      <div onDragOver={(event) => { event.preventDefault(); if (!locked) setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
+        className={`mt-4 rounded border border-dashed px-4 py-8 text-center ${over ? "border-brand bg-brand/5" : "border-[#8593a3]"}`}>
+        {busy && file ? <p className="break-words">Reading {file.name}...</p> : (
           <>
-            <FileText size={44} className="text-emerald-300" />
-            <span className="max-w-full truncate font-medium">Reading {file.name}...</span>
-            <span className="absolute inset-x-0 h-0.5 animate-scan bg-emerald-300 shadow-[0_0_18px_4px] shadow-emerald-400/70" />
-          </>
-        ) : (
-          <>
-            <FileUp size={40} className={over ? "text-emerald-300" : "text-slate-300"} />
-            <span className="font-medium">{needsConsent && !consent ? "Tick the box above first" : "Drop the file here, or click to choose"}</span>
-            <span className="text-xs text-slate-300">PDF, photo or text file, up to 10 MB</span>
+            <button type="button" disabled={locked} onClick={() => input.current?.click()} className="btn">Choose file</button>
+            <p className="mt-3 text-sm text-muted">{needsConsent && !consent ? "Tick the box above first" : "Or drop it here. PDF, photo or text file, up to 10 MB."}</p>
           </>
         )}
-      </button>
+      </div>
       <input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" hidden aria-label={title}
         onChange={(event) => { const chosen = event.target.files?.[0]; event.target.value = ""; if (chosen) upload(chosen); }} />
       {error && (
         <div className="mt-4 space-y-3">
           <ErrorNote>{error}</ErrorNote>
-          {doubted && file && <button onClick={() => upload(file, true)} className="btn-glass w-full">I checked: use this document</button>}
+          {doubted && file && <button onClick={() => upload(file, true)} className="btn">I checked: use this document</button>}
         </div>
       )}
     </div>
@@ -95,7 +84,7 @@ function DropBox({ application, onChange, title, hint, kind, path, needsConsent 
 
 export default function DocumentsStep(props: StepProps) {
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid items-start gap-6 md:grid-cols-2">
       <DropBox {...props} title="Salary slip" hint="Not more than two months old." kind="salary_slip" path="/documents" />
       <DropBox {...props} title="Credit report" hint="Ask the applicant before you check it." kind="credit_report" path="/credit-report" needsConsent />
     </div>
