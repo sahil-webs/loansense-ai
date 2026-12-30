@@ -15,7 +15,7 @@ from statistics import median
 
 from data import slips
 from dl import ocr
-from dl.extract import extract_fields
+from dl.fields import extract_fields
 
 GROUPS = {"practice": slips.PRACTICE, "unseen": slips.UNSEEN}
 CONDITIONS = ["clean", "scan", "photo"]
@@ -31,9 +31,9 @@ def score(job):
         slip = slips.random_slip(rng)
         picture = slips.damage(slips.to_picture(GROUPS[group][layout](slip)), condition, rng)
         start = time.perf_counter()
-        lines = ocr.read_image(picture)
+        rows = ocr.read_image(picture)
         seconds.append(time.perf_counter() - start)
-        for name, found in extract_fields(lines).items():
+        for name, found in extract_fields(rows).items():
             truth = getattr(slip, name)
             outcome = ("not found" if found.value is None
                        else "correct" if found.value == truth else "wrong")

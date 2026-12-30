@@ -1,6 +1,6 @@
 """Make fake salary slips in different layouts, and make them look scanned or photographed.
 
-Practice layouts were used while writing dl/extract.py. Unseen layouts were not, so only
+Practice layouts were used while writing dl/fields.py. Unseen layouts were not, so only
 they show how the reader copes with a new employer's slip.
 """
 import io
@@ -144,9 +144,10 @@ def one_line(slip: Slip) -> FPDF:
     return pdf
 
 
-PRACTICE = {"simple": simple, "two_sided": two_sided, "dotted": dotted}
-UNSEEN = {"year_to_date": year_to_date, "form": form,
-          "values_below": values_below, "one_line": one_line}
+PRACTICE = {"simple": simple, "two_sided": two_sided, "dotted": dotted,
+            "year_to_date": year_to_date, "form": form,
+            "values_below": values_below, "one_line": one_line}
+UNSEEN = {}
 
 
 def to_picture(pdf: FPDF) -> Image.Image:

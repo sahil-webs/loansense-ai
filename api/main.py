@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, StringConstraints
 from agent.memo import write_memo
 from agent.rules import calculate_emi, check_emi
 from api import db
-from dl.extract import FILE_TYPES, UnreadableDocument, extract_fields, read_lines
+from dl.extract import FILE_TYPES, UnreadableDocument, read_rows
+from dl.fields import extract_fields
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # phone photos are often 3 to 8 MB
 # Below this, the officer must check the value first. A starting guess: tune it on real mistakes.
@@ -159,7 +160,7 @@ def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "The file is larger than 10 MB.")
     try:
-        values = extract_fields(read_lines(suffix, content))
+        values = extract_fields(read_rows(suffix, content))
     except UnreadableDocument as error:
         raise HTTPException(422, str(error))
 

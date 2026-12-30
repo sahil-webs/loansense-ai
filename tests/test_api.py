@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from api import db
 from api.main import MAX_UPLOAD_BYTES, app
-from dl.ocr import Line
+from dl.ocr import Cell
 
 OFFICER = {"officer": "Test Officer"}
 SLIP = "Gross Salary: Rs. 40,000\nLoan EMI: Rs. 18,000"
@@ -110,8 +110,8 @@ def test_missing_field_stops_the_review(client, path):
 
 
 def test_unsure_value_must_be_checked_first(client, path, monkeypatch):
-    lines = [Line("Gross Salary 40,000", 0.99), Line("Loan EMI 1,000", 0.60)]
-    monkeypatch.setattr("api.main.read_lines", lambda suffix, content: lines)
+    rows = [[Cell("Gross Salary 40,000", 0.99, 0, 100)], [Cell("Loan EMI 1,000", 0.60, 0, 100)]]
+    monkeypatch.setattr("api.main.read_rows", lambda suffix, content: rows)
     salary, emi = upload(client, path, name="slip.jpg").json()["fields"]
     assert (salary["needs_check"], emi["needs_check"]) == (False, True)
     response = client.post(path + "/review", json=OFFICER)

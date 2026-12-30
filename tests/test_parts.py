@@ -7,10 +7,12 @@ from fpdf import FPDF
 from PIL import Image
 
 from agent.rules import calculate_emi, check_emi
+from api.main import MIN_CONFIDENCE
 from data.make_slip import make_slip
 from data.slips import Slip, damage, to_picture, two_sided
-from dl.extract import UnreadableDocument, extract_fields, read_lines
-from dl.ocr import Line, join_rows
+from dl.extract import UnreadableDocument, read_rows, text_to_rows
+from dl.fields import extract_fields
+from dl.ocr import join_rows
 
 
 @pytest.mark.parametrize(
@@ -44,14 +46,9 @@ def test_emi_pays_off_the_loan():
     assert abs(balance) < 1
 
 
-def values(text):
-    lines = [Line(line, 1.0) for line in text.splitlines()]
-    return {name: found.value for name, found in extract_fields(lines).items()}
-
-
 def test_reads_a_typed_pdf(tmp_path):
     make_slip(tmp_path / "slip.pdf", "Test Person", 40000, 18000)
-    found = extract_fields(read_lines(".pdf", (tmp_path / "slip.pdf").read_bytes()))
+    found = extract_fields(read_rows(".pdf", (tmp_path / "slip.pdf").read_bytes()))
     assert (found["gross_salary"].value, found["loan_emi"].value) == (40000, 18000)
 
 
@@ -59,26 +56,49 @@ def test_reads_a_typed_pdf(tmp_path):
     "text, salary",
     [
         ("Gross Salary: ₹1,20,000.50", "120000.50"),
-        ("GrossPay....... 40,000/-", "40000"),  # OCR dropped the space
+        ("GrossPay....... 40,000/-", "40000"),
+        ("Gross Pay40,000", "40000"),  # OCR dropped the space
         ("Total Earnings 40,000 Total Deductions 9,000", "40000"),
-        ("Gross Pay 40,000 3,20,000", None),  # month or year to date? do not guess
-        ("Gross Salary 40.000.00", None),  # OCR read a comma as a full stop
+        ("Gross Salary   Loan EMI\n40,000         5,000", "40000"),
+        ("Item        This Month   Year To Date\nGross Pay   40,000       3,20,000", "40000"),
+        ("Item        YTD          November 2026\nGross Pay   3,20,000     40,000", "40000"),
+        # Unclear, so left empty
+        ("Gross Pay   40,000   3,20,000", None),
+        ("Item        Column A     Column B\nGross Pay   40,000       3,20,000", None),
+        ("Gross Salary   40,00", None),
+        ("Gross Salary\n               40,000", None),  # the number is not under the label
         ("Annual Gross Salary 4,80,000", None),
         ("Gross Salary: 40000\nGross Salary: 50000", None),
         ("Basic 40000", None),
     ],
 )
 def test_reads_salary_or_leaves_it_empty(text, salary):
-    assert values(text)["gross_salary"] == (None if salary is None else Decimal(salary))
+    found = extract_fields(text_to_rows(text))["gross_salary"]
+    assert found.value == (None if salary is None else Decimal(salary))
 
 
-def test_joins_a_tilted_row_and_keeps_the_lowest_confidence():
+@pytest.mark.parametrize(
+    "text, salary",
+    [
+        ("Gross Salary 66.100", "66100"),  # comma read as a full stop
+        ("Gross Salary 45.300.00", "45300"),
+        ("Gros8 Salary 40,000", "40000"),  # letter read as a digit
+    ],
+)
+def test_repaired_values_are_never_trusted(text, salary):
+    found = extract_fields(text_to_rows(text))["gross_salary"]
+    assert found.value == Decimal(salary)
+    assert found.confidence < MIN_CONFIDENCE
+
+
+def test_joins_a_tilted_row():
     def box(x, y):
         return [[x, y], [x + 100, y + 5], [x + 99, y + 25], [x - 1, y + 20]]
 
     boxes = [box(300, 15), box(0, 0), box(0, 40)]  # the row falls 5 for every 100 across
-    lines = join_rows(boxes, ["40,000", "Gross Salary", "Next"], [0.7, 0.9, 0.95])
-    assert lines == [Line("Gross Salary 40,000", 0.7), Line("Next", 0.95)]
+    rows = join_rows(boxes, ["40,000", "Gross Salary", "Next"], [0.7, 0.9, 0.95])
+    assert [[cell.text for cell in row] for row in rows] == [["Gross Salary", "40,000"], ["Next"]]
+    assert extract_fields(rows)["gross_salary"].confidence == 0.7  # the lower of the two
 
 
 @pytest.mark.parametrize("kind", ["jpg", "pdf"])
@@ -87,7 +107,7 @@ def test_reads_a_photo_and_a_scanned_pdf(kind):
     picture = damage(to_picture(two_sided(slip)), "photo", random.Random(1)).convert("RGB")
     file = io.BytesIO()
     picture.save(file, {"jpg": "JPEG", "pdf": "PDF"}[kind])
-    found = extract_fields(read_lines("." + kind, file.getvalue()))
+    found = extract_fields(read_rows("." + kind, file.getvalue()))
     assert (found["gross_salary"].value, found["loan_emi"].value) == (40000, 12000)
     assert 0 < found["gross_salary"].confidence < 1  # proves that OCR was used
 
@@ -95,13 +115,13 @@ def test_reads_a_photo_and_a_scanned_pdf(kind):
 def test_blank_picture_finds_nothing():
     file = io.BytesIO()
     Image.new("RGB", (400, 400), "white").save(file, "PNG")
-    assert read_lines(".png", file.getvalue()) == []
+    assert read_rows(".png", file.getvalue()) == []
 
 
 @pytest.mark.parametrize("suffix", [".pdf", ".jpg"])
 def test_damaged_file_is_reported(suffix):
     with pytest.raises(UnreadableDocument):
-        read_lines(suffix, b"not a real file")
+        read_rows(suffix, b"not a real file")
 
 
 def test_long_scan_is_refused():
@@ -109,4 +129,4 @@ def test_long_scan_is_refused():
     for _ in range(4):
         pdf.add_page()
     with pytest.raises(UnreadableDocument, match="at most 3 pages"):
-        read_lines(".pdf", bytes(pdf.output()))
+        read_rows(".pdf", bytes(pdf.output()))
