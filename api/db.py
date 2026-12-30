@@ -81,13 +81,23 @@ fields = Table(
     key("corrected_by", "users.id", nullable=True, index=False),
     Column("confidence", Float),  # 0 to 1; empty when nothing was read
 )
+report_loans = Table(  # the loans listed in a credit report
+    "report_loans", metadata,
+    Column("id", Integer, primary_key=True),
+    key("document_id", "documents.id"),
+    Column("lender", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("active", Boolean, nullable=False),
+    Column("emi_paise", BigInteger, nullable=False),
+    Column("overdue_paise", BigInteger, nullable=False),
+)
 rule_results = Table(
     "rule_results", metadata,
     Column("id", Integer, primary_key=True),
     key("application_id", "applications.id"),
     Column("rule", Text, nullable=False),
     Column("input_value", Text, nullable=False),
-    Column("passed", Boolean, nullable=False),
+    Column("passed", Boolean),  # empty when there is nothing to judge
     Column("clause", String(10), nullable=False),
 )
 memos = Table(

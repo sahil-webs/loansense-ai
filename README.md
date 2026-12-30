@@ -1,7 +1,7 @@
 # LoanSense AI
 
-A loan review assistant for a patpedhi (credit society). It reads a salary slip, checks a
-policy rule, drafts a memo, and waits for the loan officer to decide.
+A loan review assistant for a patpedhi (credit society). It reads a salary slip and a credit
+report, checks policy rules, drafts a memo, and waits for the loan officer to decide.
 
 **Fake data only.** Never use real member records, Aadhaar or PAN. The system advises; a person decides.
 
@@ -11,11 +11,16 @@ policy rule, drafts a memo, and waits for the loan officer to decide.
 2. Upload a salary slip: a typed or scanned PDF, a photo (PNG, JPG) or a text file. OCR reads scans
    and photos on your own computer.
 3. If the page does not look like a salary slip, the app says so and the officer has to confirm.
-4. Correct any wrong value. The original value is kept. Values that are missing or hard to read must
+4. Upload a credit report, after confirming that the applicant agreed. The app reads the score, active
+   EMIs and overdue amount, and warns if the report is in another name.
+5. If the slip and the report show different EMIs, the officer must find out why and enter the total.
+   This catches loans that are not on the salary slip.
+6. Correct any wrong value. The original value is kept. Values that are missing or hard to read must
    be checked before the review can run.
-5. Run the review. It calculates the new EMI, checks that all EMIs together are at most 40% of
-   salary, shows the policy clause, and drafts a memo.
-6. Approve or reject, with a reason. Every change is logged with the signed-in user.
+7. Run the review. It checks that all EMIs together are at most 40% of salary, that the credit score is
+   at least 700, and that nothing is overdue. It shows the policy clauses and drafts a memo. No credit
+   history is left for the officer to judge; it is not a low score.
+8. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
 There is also a separate **risk model demo**: XGBoost on a public credit card dataset, with reasons for
 each score. It never scores an applicant and is not part of any decision. See the
@@ -124,6 +129,12 @@ python -m dl.train_page_type
 
 Add `--random` or `--unseen` to the last command for the other two scores.
 
+## How well it reads credit reports
+
+On 60 made-up reports (30 scans, 30 photos), it read every score, EMI total and overdue amount
+correctly. These use the same layout the reader was written for, so this does not show how it would do
+on a real report. Run it with `python -m eval.credit_report_accuracy`.
+
 ## The risk model
 
 ROC-AUC 0.783 on 5,993 people it never saw. It catches 79% of defaulters but wrongly flags 42% of good
@@ -147,10 +158,10 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 | `api/` | FastAPI routes, sign in and database |
 | `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |
-| `agent/` | Policy rule and memo template |
-| `data/` | Fake salary slip generators and samples |
+| `agent/` | Policy rules and memo template |
+| `data/` | Fake salary slip and credit report generators, and samples |
 | `ml/` | Risk model demo: data, training and scores |
-| `eval/` | Scoring how well slips are read |
+| `eval/` | Scoring how well documents are read |
 | `docs/` | Sample policy and risk model report |
 | `tests/` | Tests |
 
@@ -164,5 +175,9 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 - Pages turned sideways, and labels in Marathi or Hindi, have not been tested.
 - The new EMI uses the reducing balance method. Some lenders use a flat rate, which costs more.
 - The amount, rate and months cannot be edited after an application is created.
-- The 40% limit is made up, not a real patpedhi's rule.
+- The 40% limit and the score of 700 are made up, not a real patpedhi's rules.
+- The credit report is our own fake layout, not the design of any real bureau. The reader has only seen
+  this one layout. A real lender gets reports from a bureau it is a member of, with the applicant's consent.
+- Matching EMI totals do not prove that no loan is hidden: loans from people or lenders outside the
+  bureau appear in neither document.
 - OCR uses a ready-made model. RAG and the agent come later.

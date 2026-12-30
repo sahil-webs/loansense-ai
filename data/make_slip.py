@@ -1,9 +1,10 @@
-"""Make fake salary slips. Run: python -m data.make_slip"""
+"""Make the sample documents. Run: python -m data.make_slip"""
 import random
 from pathlib import Path
 
 from fpdf import FPDF
 
+from data.credit_report import Loan, Report, make_report
 from data.pages import statement_grid
 from data.slips import Slip, damage, to_picture, two_sided, values_above
 
@@ -36,4 +37,15 @@ if __name__ == "__main__":
     for name, layout in [("photo.jpg", two_sided), ("photo_new_layout.jpg", values_above)]:
         damage(to_picture(layout(slip)), "photo", random.Random(1)).save(SAMPLES / name)
     statement_grid(random.Random(1)).output(str(SAMPLES / "bank_statement.pdf"))  # the wrong page type
-    print(f"Slips saved in {SAMPLES}")
+    # Credit reports, to use with borderline.pdf (EMI 12,000). The applicant must be "Test Person".
+    society = Loan("Demo Society", "Personal Loan", "Active", 12000)
+    bike = Loan("Sample Bank", "Bike Loan", "Active", 3500)
+    old = Loan("Example Finance", "Gold Loan", "Closed", 2000)
+    make_report(Report("Test Person", 782, [society, old])).output(str(SAMPLES / "report_good.pdf"))
+    make_report(Report("Test Person", 735, [society, bike])).output(
+        str(SAMPLES / "report_hidden_loan.pdf"))
+    make_report(Report("Test Person", None)).output(str(SAMPLES / "report_no_history.pdf"))
+    late = Loan("Demo Society", "Personal Loan", "Active", 12000, 24000)
+    damage(to_picture(make_report(Report("Test Person", 612, [late]))), "photo",
+           random.Random(1)).save(SAMPLES / "report_low_photo.jpg")
+    print(f"Samples saved in {SAMPLES}")

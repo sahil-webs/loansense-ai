@@ -1,6 +1,8 @@
 from datetime import timedelta
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.autogenerate import compare_metadata
 from sqlalchemy import select
@@ -16,7 +18,7 @@ def login(client, username="officer1", password=PASSWORD):
 @pytest.mark.parametrize(
     "method, url",
     [("GET", "/applications/1"), ("POST", "/applications"), ("POST", "/applications/1/documents"),
-     ("PATCH", "/fields/1"), ("POST", "/applications/1/review"),
+     ("POST", "/applications/1/credit-report"), ("PATCH", "/fields/1"), ("POST", "/applications/1/review"),
      ("POST", "/applications/1/decision"), ("GET", "/users"), ("POST", "/users"),
      ("PATCH", "/users/1"), ("POST", "/auth/logout")],
 )
@@ -94,6 +96,22 @@ def test_passwords_and_tokens_are_not_stored(sign_in):
     with db.transaction() as conn:
         assert conn.scalar(select(db.users.c.password_hash)).startswith("$argon2id$")
         assert conn.scalar(select(db.sessions.c.token_hash)) != token
+
+
+def test_upgrade_keeps_old_applications_and_asks_for_a_report(app_client, sign_in):
+    config = Config()
+    config.set_main_option("script_location", "migrations")
+    sign_in("officer1", "officer")
+    command.downgrade(config, "0001")
+    with db.transaction() as conn:
+        for status in ("reviewed", "approved"):
+            conn.execute(db.applications.insert().values(
+                applicant_name="Old", amount_paise=100, rate_points=0, months=1, status=status,
+                created_by=1))
+    db.upgrade()
+    with db.transaction() as conn:
+        statuses = conn.scalars(select(db.applications.c.status).order_by(db.applications.c.id))
+        assert list(statuses) == ["new", "approved"]
 
 
 def test_migrations_match_the_tables(app_client):

@@ -6,13 +6,14 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 
 EMI_LIMIT = Decimal("0.40")
+MINIMUM_SCORE = 700
 
 
 @dataclass
 class RuleResult:
     rule: str
     input_value: str
-    passed: bool
+    passed: bool | None  # None: there is nothing to judge, such as no credit history
     clause: str
 
 
@@ -39,4 +40,23 @@ def check_emi(gross_salary: Decimal, existing_emi: Decimal, new_emi: Decimal) ->
         input_value=f"{shown}%",
         passed=ratio <= EMI_LIMIT,
         clause="4.1",
+    )
+
+
+def check_score(score: int | None) -> RuleResult:
+    """score is None for someone who never had a loan or credit card. That is not a bad score."""
+    return RuleResult(
+        rule=f"Credit score is at least {MINIMUM_SCORE}",
+        input_value="No credit history" if score is None else str(score),
+        passed=None if score is None else score >= MINIMUM_SCORE,
+        clause="4.3",
+    )
+
+
+def check_overdue(overdue: Decimal) -> RuleResult:
+    return RuleResult(
+        rule="No loan payment is overdue now",
+        input_value=f"Rs. {overdue:,.2f} overdue",
+        passed=overdue == 0,
+        clause="4.4",
     )

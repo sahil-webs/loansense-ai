@@ -5,7 +5,14 @@ import requests
 import streamlit as st
 
 API = os.environ.get("LOANSENSE_API", "http://127.0.0.1:8000")
-FIELD_NAMES = {"gross_salary": "Gross monthly salary (Rs.)", "loan_emi": "Existing loan EMI (Rs.)"}
+FIELD_NAMES = {
+    "gross_salary": "Gross monthly salary (Rs.)",
+    "loan_emi": "EMI on the salary slip (Rs.)",
+    "credit_score": "Credit score (300 to 900, or: no history)",
+    "report_emi": "Active EMIs in the credit report (Rs.)",
+    "overdue": "Overdue amount in the credit report (Rs.)",
+    "existing_emi": "Total of all existing EMIs (Rs.)",
+}
 
 
 def send(method, path, **kwargs):
@@ -141,31 +148,59 @@ decided = application["status"] in ("approved", "rejected")
 st.subheader(f"Application {application['id']}: {application['applicant_name']}")
 st.caption(f"Status: {application['status']}")
 
-if application["status"] == "new":
-    slip = st.file_uploader("Salary slip", type=["pdf", "png", "jpg", "jpeg", "txt"])
-    if slip:
-        def upload(confirmed):
-            with st.spinner("Reading the slip..."):
-                return call("POST", path + "/documents",
-                            data={"confirmed": confirmed},
-                            files={"file": (slip.name, slip.getvalue())})
 
-        if st.button("Upload and read"):
-            response = upload(confirmed=False)
-            if response is not None and response.status_code == 409:
-                st.session_state.not_a_slip = slip.file_id
-        if st.session_state.get("not_a_slip") == slip.file_id:
-            if st.button("I checked: it is a salary slip"):
-                upload(confirmed=True)
+
+def upload_box(title, url, key, **data):
+    """Upload one document. If the app doubts it, the officer can confirm it."""
+    file = st.file_uploader(title, type=["pdf", "png", "jpg", "jpeg", "txt"], key=f"{key}-{path}")
+    if file is None:
+        return
+
+    def upload(confirmed):
+        with st.spinner("Reading the document..."):
+            return call("POST", path + url, data=data | {"confirmed": confirmed},
+                        files={"file": (file.name, file.getvalue())})
+
+    if st.button("Upload and read", key=f"{key}-button"):
+        response = upload(confirmed=False)
+        if response is not None and response.status_code == 409:
+            st.session_state.doubted = file.file_id
+    if st.session_state.get("doubted") == file.file_id:
+        if st.button("I checked: use this document", key=f"{key}-confirm"):
+            upload(confirmed=True)
+
+
+if application["status"] == "new":
+    if "salary_slip" in application["documents"]:
+        st.success("Salary slip uploaded.")
+    else:
+        upload_box("Salary slip", "/documents", "slip")
+    if "credit_report" in application["documents"]:
+        st.success("Credit report uploaded.")
+    else:
+        consent = st.checkbox("The applicant agreed to a credit check")
+        upload_box("Credit report", "/credit-report", "report", consent=consent)
     st.stop()
+
+values = {field["name"]: field["value"] for field in application["fields"]}
+if application["report_loans"]:
+    st.markdown("#### Loans in the credit report")
+    st.table([{"Lender": loan["lender"], "Type": loan["kind"],
+               "Status": "Active" if loan["active"] else "Closed",
+               "EMI (Rs.)": loan["emi"], "Overdue (Rs.)": loan["overdue"]}
+              for loan in application["report_loans"]])
 
 st.markdown("#### Check the values")
 for field in application["fields"]:
     label = FIELD_NAMES[field["name"]]
-    if field["value"] is None:
+    if field["name"] == "existing_emi" and field["needs_check"]:
+        st.warning(f"The salary slip shows an EMI of Rs. {values['loan_emi'] or '?'}, but the credit "
+                   f"report shows Rs. {values['report_emi'] or '?'}. Find out why, then enter the "
+                   "total of all EMIs.")
+    elif field["value"] is None:
         st.warning(f"{label} was not found. Please type it in and save.")
     elif field["needs_check"]:
-        st.warning(f"{label} was hard to read. Compare it with the slip, then save it.")
+        st.warning(f"{label} was hard to read. Compare it with the document, then save it.")
     with st.form(f"field-{field['id']}"):
         value = st.text_input(label, field["value"] or "", disabled=decided)
         if field["corrected_by"]:
@@ -182,10 +217,10 @@ if application["status"] == "extracted":
 
 st.markdown("#### Rule check")
 for result in application["rule_results"]:
-    status = "Within limit" if result["passed"] else "Over limit"
-    message = (f"{status}: {result['input_value']}. Rule: {result['rule']} "
-               f"(policy clause {result['clause']})")
-    (st.success if result["passed"] else st.error)(message)
+    show, status = {True: (st.success, "OK"), False: (st.error, "Needs closer review"),
+                    None: (st.info, "Officer to judge")}[result["passed"]]
+    show(f"{status}: {result['input_value']}. Rule: {result['rule']} "
+         f"(policy clause {result['clause']})")
 st.markdown("#### Draft memo")
 st.text(application["memo"]["text"])
 

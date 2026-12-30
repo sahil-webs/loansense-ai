@@ -41,7 +41,7 @@ NUMBER = re.compile(
 
 @dataclass
 class Found:
-    value: Decimal | None
+    value: Decimal | str | None  # text only for a credit score of "no history"
     confidence: float | None
 
 

@@ -5,19 +5,27 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 
 from agent.memo import write_memo
-from agent.rules import calculate_emi, check_emi
+from agent.rules import calculate_emi, check_emi, check_overdue, check_score
 from api import db
 from api.auth import Officer
-from api.db import applications, decisions, documents, fields, memos, rule_results, users
+from api.db import (
+    applications, decisions, documents, fields, memos, report_loans, rule_results, users,
+)
+from dl.credit_report import (
+    HIGHEST_SCORE, LOWEST_SCORE, NO_HISTORY, is_credit_report, read_credit_report,
+)
 from dl.extract import FILE_TYPES, UnreadableDocument, read_rows
-from dl.fields import extract_fields
+from dl.fields import Found, extract_fields, letters
 from dl.page_type import SALARY_SLIP, page_type
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # phone photos are often 3 to 8 MB
+CREDIT_REPORT = "credit_report"
+REQUIRED = {SALARY_SLIP: "salary slip (policy clause 2.1)",
+            CREDIT_REPORT: "credit report (policy clause 2.2)"}
 # Below this, the officer must check the value first. A starting guess: tune it on real mistakes.
 MIN_CONFIDENCE = 0.90
 
@@ -36,7 +44,7 @@ class NewApplication(BaseModel):
 
 
 class Correction(BaseModel):
-    value: Money
+    value: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
 
 
 class Decision(BaseModel):
@@ -76,6 +84,20 @@ def get_fields(conn, application_id: int) -> list[dict]:
     return [dict(row._mapping) | {"needs_check": needs_check(row)} for row in rows]
 
 
+def get_document_types(conn, application_id: int) -> list[str]:
+    return list(conn.scalars(select(documents.c.type)
+                             .where(documents.c.application_id == application_id)))
+
+
+def get_report_loans(conn, application_id: int) -> list[dict]:
+    rows = conn.execute(
+        select(report_loans).join(documents, documents.c.id == report_loans.c.document_id)
+        .where(documents.c.application_id == application_id).order_by(report_loans.c.id))
+    return [{"lender": row.lender, "kind": row.kind, "active": row.active,
+             "emi": str(hundredths(row.emi_paise)), "overdue": str(hundredths(row.overdue_paise))}
+            for row in rows]
+
+
 def needs_check(field) -> bool:
     """True until the officer saves a value that was missing or that OCR was unsure about."""
     if field.corrected_by:
@@ -100,6 +122,8 @@ def describe(conn, application_id: int) -> dict:
         "annual_rate": str(hundredths(application.rate_points)),
         "months": application.months,
         "status": application.status,
+        "documents": get_document_types(conn, application_id),
+        "report_loans": get_report_loans(conn, application_id),
         "fields": get_fields(conn, application_id),
         "rule_results": [],
         "memo": None,
@@ -109,7 +133,8 @@ def describe(conn, application_id: int) -> dict:
     if application.status in ("reviewed", "approved", "rejected"):
         rules = conn.execute(
             select(rule_results.c.rule, rule_results.c.input_value, rule_results.c.passed,
-                   rule_results.c.clause).where(rule_results.c.application_id == application_id))
+                   rule_results.c.clause).where(rule_results.c.application_id == application_id)
+            .order_by(rule_results.c.id))
         result["rule_results"] = [dict(row._mapping) for row in rules]
         memo = conn.execute(select(memos.c.text, memos.c.version)
                             .where(memos.c.application_id == application_id)
@@ -146,6 +171,55 @@ def read_application(application_id: int, _: Officer):
         return describe(conn, application_id)
 
 
+def read_upload(file: UploadFile) -> tuple[str, bytes, list]:
+    """Check the file and read its text. This can take seconds, so do it before a transaction."""
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in FILE_TYPES:
+        raise HTTPException(415, "Upload a PDF, PNG, JPG or text file.")
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "The file is larger than 10 MB.")
+    try:
+        return suffix, content, read_rows(suffix, content)
+    except UnreadableDocument as error:
+        raise HTTPException(422, str(error))
+
+
+def save_document(conn, application_id: int, kind: str, suffix: str, content: bytes, found) -> int:
+    """Store the file and the values read from it. The caller holds the application's lock."""
+    if kind in get_document_types(conn, application_id):
+        raise HTTPException(409, f"This application already has a {kind.replace('_', ' ')}.")
+    # Use our own file name: an uploaded name could point outside the folder.
+    file_name = f"{uuid.uuid4()}{suffix}"
+    (db.storage_dir() / "uploads" / file_name).write_bytes(content)
+    document_id = conn.execute(documents.insert().values(
+        application_id=application_id, type=kind, file_name=file_name)).inserted_primary_key[0]
+    conn.execute(fields.insert(), [
+        {"document_id": document_id, "name": name, "confidence": value.confidence,
+         "original_value": None if value.value is None else str(value.value)}
+        for name, value in found.items()
+    ])
+    return document_id
+
+
+def finish_upload(conn, application_id: int) -> None:
+    if set(get_document_types(conn, application_id)) == set(REQUIRED):
+        compare_emis(conn, application_id)
+        set_status(conn, application_id, "extracted")
+
+
+def compare_emis(conn, application_id: int) -> None:
+    """Fill in the total existing EMI if both documents agree. If not, the officer must.
+
+    We cannot work it out: a loan on the slip may or may not be one of those in the report.
+    """
+    rows = {row["name"]: row for row in get_fields(conn, application_id)}
+    slip, report = rows["loan_emi"]["value"], rows["report_emi"]["value"]
+    agree = None not in (slip, report) and Decimal(slip) == Decimal(report)
+    conn.execute(fields.update().where(fields.c.id == rows["existing_emi"]["id"]).values(
+        original_value=slip if agree else None, corrected_value=None, corrected_by=None))
+
+
 @router.post("/applications/{application_id}/documents", status_code=201)
 def upload_salary_slip(
     application_id: int,
@@ -154,43 +228,74 @@ def upload_salary_slip(
     confirmed: Annotated[bool, Form()] = False,
 ):
     """confirmed=True means the officer says it is a salary slip, whatever the app thinks."""
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in FILE_TYPES:
-        raise HTTPException(415, "Upload a PDF, PNG, JPG or text file.")
-    content = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "The file is larger than 10 MB.")
-    # Reading takes a second or more, so it happens before the transaction starts.
-    try:
-        rows = read_rows(suffix, content)
-    except UnreadableDocument as error:
-        raise HTTPException(422, str(error))
+    suffix, content, rows = read_upload(file)
     kind = page_type(rows)
     if kind != SALARY_SLIP and not confirmed:
         guess = "" if kind == "other" else f" It looks like a {kind.replace('_', ' ')}."
         raise HTTPException(409, f"This does not look like a salary slip.{guess}")
 
     with db.transaction() as conn:
-        application = get_open_application(conn, application_id)
-        if application.status != "new":
-            raise HTTPException(409, "This application already has a salary slip.")
-        # Use our own file name: an uploaded name could point outside the folder.
-        file_name = f"{uuid.uuid4()}{suffix}"
-        (db.storage_dir() / "uploads" / file_name).write_bytes(content)
-        document_id = conn.execute(documents.insert().values(
-            application_id=application_id, type=SALARY_SLIP, file_name=file_name,
-        )).inserted_primary_key[0]
-        conn.execute(fields.insert(), [
-            {"document_id": document_id, "name": name, "confidence": found.confidence,
-             "original_value": None if found.value is None else str(found.value)}
-            for name, found in extract_fields(rows).items()
-        ])
-        set_status(conn, application_id, "extracted")
+        get_open_application(conn, application_id)
+        save_document(conn, application_id, SALARY_SLIP, suffix, content, extract_fields(rows))
+        finish_upload(conn, application_id)
         action = "uploaded salary slip"
         if kind != SALARY_SLIP:
             action += f" (app read it as {kind}, officer confirmed)"
         db.log(conn, officer.id, action, application_id)
         return describe(conn, application_id)
+
+
+@router.post("/applications/{application_id}/credit-report", status_code=201)
+def upload_credit_report(
+    application_id: int,
+    file: UploadFile,
+    officer: Officer,
+    consent: Annotated[bool, Form()] = False,
+    confirmed: Annotated[bool, Form()] = False,
+):
+    """consent: the applicant agreed. confirmed: the officer says it is this person's report."""
+    if not consent:
+        raise HTTPException(422, "The applicant must agree to the credit check (policy clause 2.2).")
+    suffix, content, rows = read_upload(file)
+    report = read_credit_report(rows)
+
+    with db.transaction() as conn:
+        application = get_open_application(conn, application_id)
+        same_person = letters(report.name or "") == letters(application.applicant_name)
+        if not confirmed:
+            if not is_credit_report(rows):
+                raise HTTPException(409, "This does not look like a credit report.")
+            if not same_person:
+                raise HTTPException(409, f"This report is for {report.name or 'an unreadable name'}, "
+                                         f"not {application.applicant_name}.")
+        document_id = save_document(conn, application_id, CREDIT_REPORT, suffix, content,
+                                    report.fields | {"existing_emi": Found(None, None)})
+        if report.loans:
+            conn.execute(report_loans.insert(), [
+                {"document_id": document_id, "lender": loan.lender, "kind": loan.kind,
+                 "active": loan.active, "emi_paise": int(loan.emi * 100),
+                 "overdue_paise": int(loan.overdue * 100)} for loan in report.loans])
+        finish_upload(conn, application_id)
+        action = "uploaded credit report with the applicant's consent"
+        if not (is_credit_report(rows) and same_person):
+            action += " (app doubted the report or the name, officer confirmed)"
+        db.log(conn, officer.id, action, application_id)
+        return describe(conn, application_id)
+
+
+def clean_value(name: str, text: str) -> str:
+    """Check a value typed by the officer."""
+    if name == "credit_score":
+        if text.lower() == NO_HISTORY:
+            return NO_HISTORY
+        if text.isascii() and text.isdigit() and LOWEST_SCORE <= int(text) <= HIGHEST_SCORE:
+            return str(int(text))
+        raise HTTPException(
+            422, f"Enter a score from {LOWEST_SCORE} to {HIGHEST_SCORE}, or '{NO_HISTORY}'.")
+    try:
+        return str(TypeAdapter(Money).validate_python(text))
+    except ValidationError:
+        raise HTTPException(422, "Enter an amount in rupees, such as 12000 or 12000.50.")
 
 
 @router.patch("/fields/{field_id}")
@@ -202,38 +307,57 @@ def correct_field(field_id: int, body: Correction, officer: Officer):
             .where(fields.c.id == field_id)).one_or_none()
         if field is None:
             raise HTTPException(404, "Field not found.")
-        get_open_application(conn, field.application_id)
+        application = get_open_application(conn, field.application_id)
+        value = clean_value(field.name, body.value)
+        rows = {row["name"]: row for row in get_fields(conn, application.id)}
+        if field.name == "existing_emi":
+            known = [rows[name]["value"] for name in ("loan_emi", "report_emi") if name in rows]
+            if len(known) < 2 or None in known:
+                raise HTTPException(409, "Check the EMI on the slip and in the report first.")
+            if Decimal(value) < max(map(Decimal, known)):
+                raise HTTPException(409, "The total cannot be less than either document shows.")
         conn.execute(fields.update().where(fields.c.id == field_id)
-                     .values(corrected_value=str(body.value), corrected_by=officer.id))
-        set_status(conn, field.application_id, "extracted")  # the review must be run again
-        db.log(conn, officer.id, f"corrected {field.name}", field.application_id)
-        return describe(conn, field.application_id)
+                     .values(corrected_value=value, corrected_by=officer.id))
+        if application.status != "new":
+            if field.name in ("loan_emi", "report_emi"):
+                compare_emis(conn, application.id)
+            set_status(conn, application.id, "extracted")  # the review must be run again
+        db.log(conn, officer.id, f"corrected {field.name}", application.id)
+        return describe(conn, application.id)
 
 
 @router.post("/applications/{application_id}/review")
 def review(application_id: int, officer: Officer):
     with db.transaction() as conn:
         application = get_open_application(conn, application_id)
-        if application.status == "new":
-            raise HTTPException(409, "Missing document: salary slip (policy clause 2.1).")
+        present = get_document_types(conn, application_id)
+        missing = [text for kind, text in REQUIRED.items() if kind not in present]
+        if missing:
+            raise HTTPException(409, f"Missing: {', '.join(missing)}.")
         rows = get_fields(conn, application_id)
         unchecked = [row["name"] for row in rows if row["needs_check"]]
         if unchecked:
             raise HTTPException(409, f"Check and save these values first: {', '.join(unchecked)}.")
-        values = {row["name"]: Decimal(row["value"]) for row in rows}
-        salary, existing_emi = values["gross_salary"], values["loan_emi"]
-        if salary == 0:
+        values = {row["name"]: row["value"] for row in rows}
+        score = values.pop("credit_score")
+        money = {name: Decimal(value) for name, value in values.items()}
+        if money["gross_salary"] == 0:
             raise HTTPException(409, "Gross salary must be more than zero. Please correct it.")
 
         amount, rate = hundredths(application.amount_paise), hundredths(application.rate_points)
         new_emi = calculate_emi(amount, rate, application.months)
-        result = check_emi(salary, existing_emi, new_emi)
+        results = [
+            check_emi(money["gross_salary"], money["existing_emi"], new_emi),
+            check_score(None if score == NO_HISTORY else int(score)),
+            check_overdue(money["overdue"]),
+        ]
         memo = write_memo(application.applicant_name, amount, rate, application.months,
-                          salary, existing_emi, new_emi, result)
+                          money["gross_salary"], money["loan_emi"], money["report_emi"],
+                          money["existing_emi"], new_emi, results)
         conn.execute(rule_results.delete().where(rule_results.c.application_id == application_id))
-        conn.execute(rule_results.insert().values(
-            application_id=application_id, rule=result.rule, input_value=result.input_value,
-            passed=result.passed, clause=result.clause))
+        conn.execute(rule_results.insert(), [
+            {"application_id": application_id, "rule": result.rule, "passed": result.passed,
+             "input_value": result.input_value, "clause": result.clause} for result in results])
         older = conn.scalar(select(func.count()).select_from(memos)
                             .where(memos.c.application_id == application_id))
         conn.execute(memos.insert().values(
