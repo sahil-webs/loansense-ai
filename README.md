@@ -48,17 +48,30 @@ python -m pytest
 
 ## How well it reads slips
 
-Measured on fake slips with simulated scanning, blur, tilt and shadow, 10 for each layout and condition.
+Measured on fake slips with simulated scanning, blur, tilt and shadow. "Unseen" layouts were always
+made after the reader was frozen, and it was not changed after scoring them.
 
-| Layouts | Values read correctly | Not found | Wrong |
-| --- | --- | --- | --- |
-| 3 practice layouts, used while writing the reader | 179 of 180 | 1 | 0 |
-| 4 unseen layouts, made after the reader was frozen | 114 of 240 | 126 | 0 |
+| Reader | Layouts | Correct | Not found | Wrong |
+| --- | --- | --- | --- | --- |
+| Version 1: labels and word order | 3 practice | 179 of 180 | 1 | 0 |
+| | 4 unseen | 114 of 240 | 126 | 0 |
+| Version 2: position on the page | 7 practice (the 3 above and the 4 that were unseen) | 248 of 252 | 4 | 0 |
+| | 5 new unseen | 143 of 240 | 96 | 1 |
 
-The reader fails completely on two unseen layouts: one with a "year to date" column, and one with
-values below their labels. These are not real slips or real photos, so expect different results on those.
+The two unseen scores use different layouts, so they are not a direct comparison. The one wrong value
+had a confidence of 0.79, below the 0.90 limit, so the officer has to check it. On the new layouts, 52
+of the 144 values found were flagged this way.
 
-Run it again with `python -m eval.ocr_accuracy --slips 10`.
+Version 2 does not find values above their labels, a "Society Loan" label, or the right salary when a
+slip shows both the full rate and the amount earned. These are not real slips or real photos, so expect
+different results on those.
+
+Run it again:
+
+```bash
+python -m eval.ocr_accuracy --group practice --slips 6
+python -m eval.ocr_accuracy --group unseen --slips 8
+```
 
 ## Where things are
 

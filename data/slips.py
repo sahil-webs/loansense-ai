@@ -53,10 +53,12 @@ def write(pdf: FPDF, lines: list[str]) -> None:
         pdf.cell(text=line, h=9, new_x="LMARGIN", new_y="NEXT")
 
 
-def table(pdf: FPDF, rows: list[list[str]], widths: list[int], border: int = 1) -> None:
+def table(pdf: FPDF, rows: list[list[str]], widths: list[int], border: int = 1,
+          align: str = "") -> None:
+    """align="R" puts everything after the first column on the right, as many slips do."""
     for row in rows:
-        for text, width in zip(row, widths):
-            pdf.cell(w=width, h=9, text=text, border=border)
+        for i, (text, width) in enumerate(zip(row, widths)):
+            pdf.cell(w=width, h=9, text=text, border=border, align=align if i else "")
         pdf.ln()
 
 
@@ -144,10 +146,69 @@ def one_line(slip: Slip) -> FPDF:
     return pdf
 
 
+def year_first(slip: Slip) -> FPDF:
+    basic, allowance = split_earnings(slip)
+    pdf = new_page("Times", 11)
+    write(pdf, ["TRIAL MOTORS - SALARY SLIP (FAKE DATA)", f"Name: {slip.name}"])
+    table(pdf, [["Particulars", "Year To Date", "Nov 2026"]] + [
+        [label, slip.money(value * 8), slip.money(value)]
+        for label, value in [("Basic", basic), ("Allowance", allowance),
+                             ("Gross Earnings", slip.gross_salary), ("Loan EMI", slip.loan_emi)]
+    ], [60, 45, 45], align="R")
+    return pdf
+
+
+def society_loan(slip: Slip) -> FPDF:
+    basic, allowance = split_earnings(slip)
+    pdf = new_page("Helvetica", 11)
+    write(pdf, ["SPECIMEN MILLS WAGE SLIP (FAKE DATA)", f"Worker: {slip.name}", "EARNINGS"])
+    table(pdf, [["Basic", slip.money(basic)], ["Allowance", slip.money(allowance)],
+                ["Gross Wages", slip.money(slip.gross_salary)]], [70, 50], align="R")
+    write(pdf, ["DEDUCTIONS"])
+    table(pdf, [["Provident Fund", slip.money(1800)],
+                ["Society Loan", slip.money(slip.loan_emi)]], [70, 50], align="R")
+    return pdf
+
+
+def rate_and_earned(slip: Slip) -> FPDF:
+    """The full rate is higher than what was earned, for example after unpaid leave."""
+    pdf = new_page("Helvetica", 11)
+    write(pdf, ["PROTOTYPE STORES PAYSLIP (FAKE DATA)", slip.name])
+    table(pdf, [
+        ["Component", "Rate", "Earned"],
+        ["Gross Salary", slip.money(slip.gross_salary + 3000), slip.money(slip.gross_salary)],
+    ], [60, 45, 45])
+    write(pdf, [f"Loan Installment: {slip.money(slip.loan_emi)}"])
+    return pdf
+
+
+def lettered(slip: Slip) -> FPDF:
+    pdf = new_page("Courier", 11)
+    write(pdf, [
+        "PLACEHOLDER TECH - PAY STATEMENT (FAKE DATA)",
+        f"Employee {slip.name}",
+        f"Gross Pay (A)          {slip.money(slip.gross_salary)}",
+        f"Loan Recovery (B)      {slip.money(slip.loan_emi)}",
+        f"Net Pay (A-B)          {slip.money(slip.gross_salary - slip.loan_emi)}",
+    ])
+    return pdf
+
+
+def values_above(slip: Slip) -> FPDF:
+    pdf = new_page("Helvetica", 13)
+    write(pdf, ["IMAGINARY LABS (FAKE DATA)", f"{slip.name}, November 2026"])
+    table(pdf, [
+        [slip.money(slip.gross_salary), slip.money(slip.loan_emi)],
+        ["Gross Salary", "Loan EMI"],
+    ], [60, 60], border=0)
+    return pdf
+
+
 PRACTICE = {"simple": simple, "two_sided": two_sided, "dotted": dotted,
             "year_to_date": year_to_date, "form": form,
             "values_below": values_below, "one_line": one_line}
-UNSEEN = {}
+UNSEEN = {"year_first": year_first, "society_loan": society_loan,
+          "rate_and_earned": rate_and_earned, "lettered": lettered, "values_above": values_above}
 
 
 def to_picture(pdf: FPDF) -> Image.Image:
