@@ -15,12 +15,12 @@ FIELD_NAMES = {
 }
 
 
-def send(method, path, **kwargs):
+def send(method, path, timeout=30, **kwargs):
     """Call the API. If something goes wrong, show it. Return the response, or None."""
     token = st.session_state.get("user", {}).get("token")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        response = requests.request(method, API + path, headers=headers, timeout=30, **kwargs)
+        response = requests.request(method, API + path, headers=headers, timeout=timeout, **kwargs)
     except requests.RequestException:
         st.error("Cannot reach the API. Is it running?")
         return None
@@ -85,6 +85,33 @@ def users_page(me):
                 st.rerun()
 
 
+def policy_page():
+    st.subheader("Ask the policy")
+    st.caption("Do not type names or other details of a person. If written answers are on, your "
+               "question is sent to the Claude API.")
+    with st.form("policy"):
+        question = st.text_input("Question", max_chars=300,
+                                 placeholder="Can his wife sign as guarantor?")
+        if not st.form_submit_button("Ask"):
+            return
+    with st.spinner("Searching the policy. The first question takes longer."):
+        response = send("POST", "/policy/ask", timeout=180, json={"question": question})
+    if response is None or not response.ok:
+        return
+    result = response.json()
+    # st.text, not st.write: an answer must not be able to add links or pictures.
+    if result["status"] == "answered":
+        st.markdown("#### Answer")
+        st.text(result["text"])
+        st.caption("Written by AI. Check it against the clauses below.")
+    else:
+        st.warning(result["text"])
+    for clause in result["clauses"]:
+        with st.container(border=True):
+            st.markdown(f"**Clause {clause['number']}** · {clause['section']}")
+            st.text(clause["text"])
+
+
 def risk_demo_page():
     st.subheader("Risk model demo")
     st.info("This is not part of any loan decision. It shows credit card customers of a bank in "
@@ -121,8 +148,9 @@ if me["role"] == "admin":
     users_page(me)
     st.stop()
 
-if st.sidebar.radio("Page", ["Loan applications", "Risk model demo"]) == "Risk model demo":
-    risk_demo_page()
+page = st.sidebar.radio("Page", ["Loan applications", "Ask the policy", "Risk model demo"])
+if page != "Loan applications":
+    policy_page() if page == "Ask the policy" else risk_demo_page()
     st.stop()
 if st.sidebar.button("New application"):
     st.session_state.pop("application", None)

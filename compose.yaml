@@ -19,6 +19,7 @@ services:
     image: loansense
     environment:
       DATABASE_URL: postgresql+psycopg://loansense:${POSTGRES_PASSWORD}@db/loansense
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - uploads:/app/storage
     ports:

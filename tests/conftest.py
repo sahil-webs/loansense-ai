@@ -14,6 +14,12 @@ from api.main import app
 PASSWORD = "correct horse 1"
 
 
+@pytest.fixture(autouse=True)
+def no_real_claude_calls(monkeypatch):
+    """A developer may have a key on their computer. Tests must never spend their money."""
+    monkeypatch.setattr("rag.answer.get_client", lambda: None)
+
+
 @pytest.fixture
 def app_client(tmp_path, monkeypatch):
     monkeypatch.setenv("LOANSENSE_STORAGE", str(tmp_path))

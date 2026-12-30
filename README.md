@@ -22,6 +22,10 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
    history is left for the officer to judge; it is not a low score.
 8. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
+Officers can also **ask the policy** a question in plain words. The app finds the closest clauses on your
+own computer. If a Claude API key is set, Claude writes a short answer from those clauses and names them,
+or says that the policy does not answer.
+
 There is also a separate **risk model demo**: XGBoost on a public credit card dataset, with reasons for
 each score. It never scores an applicant and is not part of any decision. See the
 [model report](docs/risk_model.md).
@@ -135,6 +139,42 @@ On 60 made-up reports (30 scans, 30 photos), it read every score, EMI total and 
 correctly. These use the same layout the reader was written for, so this does not show how it would do
 on a real report. Run it with `python -m eval.credit_report_accuracy`.
 
+## How well it searches the policy
+
+51 questions, written before the search was built. The policy answers 41 of them. This is how often the
+right clause was found:
+
+| Search | First | In the top 5 |
+| --- | --- | --- |
+| Keywords (BM25) | 14 | 25 |
+| **Meaning (embeddings)** | 25 | 38 |
+| Hybrid (both, joined by rank) | 20 | 32 |
+
+Hybrid search is often recommended, but it was worse here: officers rarely use the policy's own words, so
+the keyword ranking pulls good results down. The app uses meaning search. The policy and the questions have
+the same author, so expect lower scores on real questions.
+
+Search alone cannot tell that the policy has no answer: "How do I reset my app password?" also has a closest
+clause. That needs the written answers.
+
+```bash
+python -m eval.policy_search
+python -m eval.policy_answers
+```
+
+The second one scores written answers. It calls the Claude API 51 times, which costs money.
+
+### Turn on written answers
+
+Sign in to the Claude API before starting the API server. This is optional and is billed by Anthropic.
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+With Docker, put the key in `.env`. The question and the five closest clauses are sent to Anthropic; loan
+applications and documents are not.
+
 ## The risk model
 
 ROC-AUC 0.783 on 5,993 people it never saw. It catches 79% of defaulters but wrongly flags 42% of good
@@ -160,6 +200,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 | `dl/` | OCR and reading values from documents |
 | `agent/` | Policy rules and memo template |
 | `data/` | Fake salary slip and credit report generators, and samples |
+| `rag/` | Policy search and written answers |
 | `ml/` | Risk model demo: data, training and scores |
 | `eval/` | Scoring how well documents are read |
 | `docs/` | Sample policy and risk model report |
@@ -180,4 +221,6 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
   this one layout. A real lender gets reports from a bureau it is a member of, with the applicant's consent.
 - Matching EMI totals do not prove that no loan is hidden: loans from people or lenders outside the
   bureau appear in neither document.
-- OCR uses a ready-made model. RAG and the agent come later.
+- Nothing limits how many policy questions one officer can ask, and each written answer costs money.
+- Most policy clauses are only for reading. The app checks the ones listed at the top of the policy.
+- OCR and policy search use ready-made models. The agent comes later.
