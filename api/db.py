@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS applications (
     applicant_name TEXT NOT NULL,
     amount TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'new',   -- new, extracted, reviewed, approved, rejected
-    created_by TEXT NOT NULL
+    created_by TEXT NOT NULL,
+    annual_rate TEXT,                     -- empty only for applications made before this column
+    months INTEGER
 );
 CREATE TABLE IF NOT EXISTS documents (
     id INTEGER PRIMARY KEY,
@@ -67,7 +69,19 @@ def storage_dir() -> Path:
 def create_tables() -> None:
     conn = sqlite3.connect(storage_dir() / "loansense.db")
     conn.executescript(SCHEMA)
+    add_missing_columns(conn)
     conn.close()
+
+
+def add_missing_columns(conn) -> None:
+    """Upgrade a database made by an older version, keeping its data.
+
+    CREATE TABLE IF NOT EXISTS skips a table that exists, so new columns are added here.
+    """
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(applications)")}
+    for name, kind in {"annual_rate": "TEXT", "months": "INTEGER"}.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE applications ADD COLUMN {name} {kind}")
 
 
 @contextmanager

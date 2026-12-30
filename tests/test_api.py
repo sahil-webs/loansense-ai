@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,8 +19,12 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture
 def path(client):
-    body = {"applicant_name": "Test Person", "amount": 100000} | OFFICER
-    return f"/applications/{client.post('/applications', json=body).json()['id']}"
+    return create(client)
+
+
+def create(client, amount=100000):
+    loan = {"applicant_name": "Test Person", "amount": amount, "annual_rate": 12, "months": 24}
+    return f"/applications/{client.post('/applications', json=loan | OFFICER).json()['id']}"
 
 
 def upload(client, path, text=SLIP, name="slip.txt"):
@@ -35,7 +41,8 @@ def test_full_flow(client, path):
     reviewed = client.post(path + "/review", json=OFFICER).json()
     assert reviewed["status"] == "reviewed"  # a failed rule does not decide the loan
     assert reviewed["rule_results"][0]["passed"] is False
-    assert "45.00%" in reviewed["memo"]["text"]
+    assert "New loan EMI: Rs. 4,707.35" in reviewed["memo"]["text"]
+    assert "56.77%" in reviewed["memo"]["text"]
     assert "clause 4.1" in reviewed["memo"]["text"]
 
     assert decide(client, path).status_code == 200
@@ -60,6 +67,32 @@ def test_correction_keeps_original_and_needs_new_review(client, path):
     again = client.post(path + "/review", json=OFFICER).json()
     assert again["rule_results"][0]["passed"] is True
     assert again["memo"]["version"] == 2
+
+
+@pytest.mark.parametrize("amount, passed", [(50000, True), (100000, False), (10000000, False)])
+def test_loan_amount_changes_the_result(client, amount, passed):
+    path = create(client, amount)
+    upload(client, path, "Gross Salary: 40000\nLoan EMI: 12000")
+    result = client.post(path + "/review", json=OFFICER).json()["rule_results"][0]
+    assert result["passed"] is passed
+
+
+def test_old_database_is_upgraded_without_losing_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOANSENSE_STORAGE", str(tmp_path))
+    old = sqlite3.connect(tmp_path / "loansense.db")
+    old.executescript("""
+        CREATE TABLE applications (id INTEGER PRIMARY KEY, applicant_name TEXT NOT NULL,
+            amount TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', created_by TEXT NOT NULL);
+        INSERT INTO applications (applicant_name, amount, created_by) VALUES ('Old', '5000', 'x');
+    """)
+    old.close()
+    with TestClient(app) as client:
+        assert client.get("/applications/1").json()["applicant_name"] == "Old"
+        upload(client, "/applications/1")
+        response = client.post("/applications/1/review", json=OFFICER)
+        assert response.status_code == 409
+        assert "Create a new one" in response.json()["detail"]
+        assert client.get(create(client)).json()["months"] == 24
 
 
 def test_missing_document_stops_the_review(client, path):

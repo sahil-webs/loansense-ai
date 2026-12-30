@@ -12,7 +12,7 @@ from fastapi import FastAPI, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
 
 from agent.memo import write_memo
-from agent.rules import check_emi
+from agent.rules import calculate_emi, check_emi
 from api import db
 from dl.extract import UnreadableDocument, extract_fields, read_text
 
@@ -26,6 +26,8 @@ Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 class NewApplication(BaseModel):
     applicant_name: Text
     amount: Annotated[Money, Field(gt=0)]
+    annual_rate: Annotated[Decimal, Field(ge=0, le=50, decimal_places=2)]
+    months: Annotated[int, Field(ge=1, le=360)]
     officer: Text
 
 
@@ -117,8 +119,15 @@ def describe(conn, application_id):
 def create_application(body: NewApplication):
     with db.transaction() as conn:
         application_id = conn.execute(
-            "INSERT INTO applications (applicant_name, amount, created_by) VALUES (?, ?, ?)",
-            (body.applicant_name, str(body.amount), body.officer),
+            """INSERT INTO applications (applicant_name, amount, annual_rate, months, created_by)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                body.applicant_name,
+                str(body.amount),
+                str(body.annual_rate),
+                body.months,
+                body.officer,
+            ),
         ).lastrowid
         log(conn, body.officer, "created application", application_id)
         return describe(conn, application_id)
@@ -191,17 +200,31 @@ def review(application_id: int, body: ReviewRequest):
         application = get_open_application(conn, application_id)
         if application["status"] == "new":
             raise HTTPException(409, "Missing document: salary slip (policy clause 2.1).")
+        if application["annual_rate"] is None:
+            raise HTTPException(
+                409, "This older application has no interest rate or months. Create a new one."
+            )
         fields = {f["name"]: f["value"] for f in get_fields(conn, application_id)}
         missing = [name for name, value in fields.items() if value is None]
         if missing:
             raise HTTPException(409, f"Enter these values first: {', '.join(missing)}.")
-        salary, emi = Decimal(fields["gross_salary"]), Decimal(fields["loan_emi"])
+        salary, existing_emi = Decimal(fields["gross_salary"]), Decimal(fields["loan_emi"])
         if salary == 0:
             raise HTTPException(409, "Gross salary must be more than zero. Please correct it.")
 
-        result = check_emi(salary, emi)
+        amount, rate = Decimal(application["amount"]), Decimal(application["annual_rate"])
+        months = application["months"]
+        new_emi = calculate_emi(amount, rate, months)
+        result = check_emi(salary, existing_emi, new_emi)
         memo = write_memo(
-            application["applicant_name"], Decimal(application["amount"]), salary, emi, result
+            application["applicant_name"],
+            amount,
+            rate,
+            months,
+            salary,
+            existing_emi,
+            new_emi,
+            result,
         )
         conn.execute("DELETE FROM rule_results WHERE application_id = ?", (application_id,))
         conn.execute(

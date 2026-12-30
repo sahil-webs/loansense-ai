@@ -13,8 +13,12 @@ Replace the limits after talking to someone who handles loans.
 3.1 The officer must check the values read from each document and correct any that are wrong.
 
 ## 4. Repayment capacity
-4.1 Loan EMIs already deducted from salary must not be more than 40% of gross monthly salary.
+4.1 EMIs already deducted from salary, plus the EMI of the new loan, must not be more than 40% of
+gross monthly salary.
 An application over this limit needs closer review. It is not rejected automatically.
+
+4.2 The new loan's EMI is calculated on the reducing balance: interest is charged only on the amount
+still owed.
 
 ## 5. Decision
 5.1 Only a loan officer may approve or reject an application.

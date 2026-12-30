@@ -45,9 +45,12 @@ if application is None:
     with st.form("new"):
         name = st.text_input("Applicant name")
         amount = st.number_input("Loan amount (Rs.)", min_value=1, value=100000, step=1000)
+        rate = st.number_input("Interest rate (% a year)", 0.0, 50.0, value=12.0, step=0.25)
+        months = st.number_input("Months to repay", 1, 360, value=24)
         if st.form_submit_button("Create application"):
             call("POST", "/applications",
-                 json={"applicant_name": name, "amount": amount, "officer": officer})
+                 json={"applicant_name": name, "amount": amount, "annual_rate": rate,
+                       "months": months, "officer": officer})
     st.stop()
 
 path = f"/applications/{application['id']}"

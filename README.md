@@ -7,10 +7,11 @@ policy rule, drafts a memo, and waits for the loan officer to decide.
 
 ## What works now
 
-1. Create an application.
+1. Create an application with the loan amount, interest rate and months.
 2. Upload a typed salary slip (PDF or text). The system reads the gross salary and loan EMI.
 3. Correct any wrong value. The original value is kept.
-4. Run the review: one EMI rule, with its policy clause, and a draft memo.
+4. Run the review. It calculates the new EMI, checks that all EMIs together are at most 40% of
+   salary, shows the policy clause, and drafts a memo.
 5. Approve or reject, with a reason. Every change is logged.
 
 ## Run it
@@ -59,6 +60,7 @@ python -m pytest
 
 - No login: the officer's name is typed in, so the log cannot prove who acted. Do not put this online yet.
 - Only slips with the labels "Gross Salary" and "Loan EMI" are read. Scanned slips need values typed in.
-- The rule covers EMIs already on the slip, not the EMI of the new loan.
+- The new EMI uses the reducing balance method. Some lenders use a flat rate, which costs more.
+- The amount, rate and months cannot be edited after an application is created.
 - The 40% limit is made up, not a real patpedhi's rule.
 - No AI model is used yet. OCR, the risk model demo, RAG and the agent come in later phases.
