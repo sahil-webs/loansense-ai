@@ -13,6 +13,7 @@ from data.slips import Slip, damage, to_picture, two_sided
 from dl.extract import UnreadableDocument, read_rows, text_to_rows
 from dl.fields import extract_fields
 from dl.ocr import join_rows
+from dl.page_type import page_type
 
 
 @pytest.mark.parametrize(
@@ -110,6 +111,22 @@ def test_reads_a_photo_and_a_scanned_pdf(kind):
     found = extract_fields(read_rows("." + kind, file.getvalue()))
     assert (found["gross_salary"].value, found["loan_emi"].value) == (40000, 12000)
     assert 0 < found["gross_salary"].confidence < 1  # proves that OCR was used
+
+
+@pytest.mark.parametrize(
+    "text, kind",
+    [
+        ("Pay slip\nGross Pay 40,000", "salary_slip"),
+        ("PAYSLIP", "salary_slip"),
+        ("Date  Debit  Credit  Balance\n01/11  SALARY CREDIT  40,000", "bank_statement"),
+        ("Loan Application Form\nMonthly Salary: 40,000\nExisting EMI: 5,000", "loan_form"),
+        ("Dear Sir, my address has changed.", "other"),
+        ("Gross Salary   Balance", "other"),  # a tie: do not guess
+        ("", "other"),
+    ],
+)
+def test_page_type(text, kind):
+    assert page_type(text_to_rows(text)) == kind
 
 
 def test_blank_picture_finds_nothing():

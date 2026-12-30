@@ -9,12 +9,15 @@ FIELD_NAMES = {"gross_salary": "Gross monthly salary (Rs.)", "loan_emi": "Existi
 
 
 def call(method, path, **kwargs):
-    """Call the API, keep the updated application, and redraw the screen."""
+    """Call the API, keep the updated application, and redraw the screen.
+
+    If something goes wrong, show it and return the error code.
+    """
     try:
         response = requests.request(method, API + path, timeout=30, **kwargs)
     except requests.RequestException:
         st.error("Cannot reach the API. Is it running?")
-        return
+        return None
     if not response.ok:
         try:
             detail = response.json()["detail"]
@@ -23,7 +26,7 @@ def call(method, path, **kwargs):
         if isinstance(detail, list):  # validation errors come as a list
             detail = "; ".join(f"{e['loc'][-1]}: {e['msg']}" for e in detail)
         st.error(detail)
-        return
+        return response.status_code
     st.session_state.application = response.json()
     st.rerun()
 
@@ -60,10 +63,18 @@ st.caption(f"Status: {application['status']}")
 
 if application["status"] == "new":
     slip = st.file_uploader("Salary slip", type=["pdf", "png", "jpg", "jpeg", "txt"])
-    if slip and st.button("Upload and read"):
-        with st.spinner("Reading the slip..."):
-            call("POST", path + "/documents", data={"officer": officer},
-                 files={"file": (slip.name, slip.getvalue())})
+    if slip:
+        def upload(confirmed):
+            with st.spinner("Reading the slip..."):
+                return call("POST", path + "/documents",
+                            data={"officer": officer, "confirmed": confirmed},
+                            files={"file": (slip.name, slip.getvalue())})
+
+        if st.button("Upload and read") and upload(confirmed=False) == 409:
+            st.session_state.not_a_slip = slip.file_id
+        if st.session_state.get("not_a_slip") == slip.file_id:
+            if st.button("I checked: it is a salary slip"):
+                upload(confirmed=True)
     st.stop()
 
 st.markdown("#### Check the values")

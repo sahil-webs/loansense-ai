@@ -28,8 +28,9 @@ def create(client, amount=100000):
     return f"/applications/{client.post('/applications', json=loan | OFFICER).json()['id']}"
 
 
-def upload(client, path, text=SLIP, name="slip.txt"):
-    return client.post(path + "/documents", data=OFFICER, files={"file": (name, text)})
+def upload(client, path, text=SLIP, name="slip.txt", confirmed=False):
+    data = OFFICER | {"confirmed": confirmed}
+    return client.post(path + "/documents", data=data, files={"file": (name, text)})
 
 
 def decide(client, path, **changes):
@@ -155,6 +156,19 @@ def test_bad_uploads_are_refused(client, path):
     assert upload(client, path, "x" * (MAX_UPLOAD_BYTES + 1)).status_code == 413
     assert upload(client, path, "not a pdf", "slip.pdf").status_code == 422
     assert client.get(path).json()["status"] == "new"
+
+
+def test_wrong_page_type_needs_the_officer(client, path):
+    statement = "Statement of Account\nDate  Debit  Credit  Balance\n01/11/2026  SALARY  40,000"
+    refused = upload(client, path, statement)
+    assert refused.status_code == 409
+    assert "bank statement" in refused.json()["detail"]
+    assert client.get(path).json()["status"] == "new"
+
+    assert upload(client, path, statement, confirmed=True).status_code == 201
+    with db.transaction() as conn:
+        action = conn.execute("SELECT action FROM audit_log ORDER BY id DESC").fetchone()["action"]
+    assert "read it as bank_statement, officer confirmed" in action
 
 
 def test_unknown_application(client):

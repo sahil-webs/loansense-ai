@@ -50,7 +50,7 @@ def new_page(font: str, size: int = 12) -> FPDF:
 
 def write(pdf: FPDF, lines: list[str]) -> None:
     for line in lines:
-        pdf.cell(text=line, h=9, new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(text=line or " ", h=9, new_x="LMARGIN", new_y="NEXT")
 
 
 def table(pdf: FPDF, rows: list[list[str]], widths: list[int], border: int = 1,
@@ -58,7 +58,7 @@ def table(pdf: FPDF, rows: list[list[str]], widths: list[int], border: int = 1,
     """align="R" puts everything after the first column on the right, as many slips do."""
     for row in rows:
         for i, (text, width) in enumerate(zip(row, widths)):
-            pdf.cell(w=width, h=9, text=text, border=border, align=align if i else "")
+            pdf.cell(w=width, h=9, text=text or " ", border=border, align=align if i else "")
         pdf.ln()
 
 

@@ -16,6 +16,7 @@ from agent.rules import calculate_emi, check_emi
 from api import db
 from dl.extract import FILE_TYPES, UnreadableDocument, read_rows
 from dl.fields import extract_fields
+from dl.page_type import SALARY_SLIP, page_type
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # phone photos are often 3 to 8 MB
 # Below this, the officer must check the value first. A starting guess: tune it on real mistakes.
@@ -152,7 +153,13 @@ def read_application(application_id: int):
 
 
 @app.post("/applications/{application_id}/documents", status_code=201)
-def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated[Text, Form()]):
+def upload_salary_slip(
+    application_id: int,
+    file: UploadFile,
+    officer: Annotated[Text, Form()],
+    confirmed: Annotated[bool, Form()] = False,
+):
+    """confirmed=True means the officer says it is a salary slip, whatever the app thinks."""
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in FILE_TYPES:
         raise HTTPException(415, "Upload a PDF, PNG, JPG or text file.")
@@ -160,9 +167,14 @@ def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "The file is larger than 10 MB.")
     try:
-        values = extract_fields(read_rows(suffix, content))
+        rows = read_rows(suffix, content)
     except UnreadableDocument as error:
         raise HTTPException(422, str(error))
+    kind = page_type(rows)
+    if kind != SALARY_SLIP and not confirmed:
+        guess = "" if kind == "other" else f" It looks like a {kind.replace('_', ' ')}."
+        raise HTTPException(409, f"This does not look like a salary slip.{guess}")
+    values = extract_fields(rows)
 
     with db.transaction() as conn:
         application = get_open_application(conn, application_id)
@@ -187,7 +199,10 @@ def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated
                 ),
             )
         set_status(conn, application_id, "extracted")
-        log(conn, officer, "uploaded salary slip", application_id)
+        action = "uploaded salary slip"
+        if kind != SALARY_SLIP:
+            action += f" (app read it as {kind}, officer confirmed)"
+        log(conn, officer, action, application_id)
         return describe(conn, application_id)
 
 
