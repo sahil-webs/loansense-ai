@@ -56,7 +56,7 @@ def ollama(monkeypatch):
         response._content = dumps({"message": {"content": fake.reply}}).encode()
         return response
 
-    monkeypatch.setattr("rag.answer.requests.post", post)
+    monkeypatch.setattr("rag.model.requests.post", post)
     return fake
 
 
@@ -102,7 +102,7 @@ def test_answer_without_a_real_source_is_not_shown(found, ollama, reply):
     (requests.ConnectionError(), 200, "Ollama is not running"),
     (requests.Timeout(), 200, "took too long"),
     ("", 404, "ollama pull"),
-    ("", 500, "not usable"),
+    ("", 500, "returned an error"),
 ])
 def test_if_the_model_fails_the_clauses_are_still_shown(found, ollama, reply, status, message):
     ollama.reply, ollama.status = reply, status

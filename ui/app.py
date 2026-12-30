@@ -242,7 +242,8 @@ for field in application["fields"]:
 
 if application["status"] == "extracted":
     if st.button("Run review", type="primary"):
-        call("POST", path + "/review")
+        with st.spinner("Running the review. The AI notes can take a minute."):
+            call("POST", path + "/review", timeout=360)
     st.stop()
 
 st.markdown("#### Rule check")

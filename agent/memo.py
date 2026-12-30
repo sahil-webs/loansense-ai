@@ -1,4 +1,4 @@
-"""Fill in the loan memo from a template. An LLM can improve the wording later."""
+"""Fill in the loan memo from a template. Only the notes at the end come from the AI."""
 from decimal import Decimal
 
 from agent.rules import RuleResult
@@ -17,6 +17,7 @@ def write_memo(
     existing_emi: Decimal,
     new_emi: Decimal,
     results: list[RuleResult],
+    notes: list[str],
 ) -> str:
     lines = [
         f"Applicant: {applicant_name}",
@@ -31,4 +32,7 @@ def write_memo(
               f"Total EMI: Rs. {existing_emi + new_emi:,.2f}", "", "Checks:"]
     lines += [f"- {r.rule} (policy clause {r.clause}): {r.input_value}. {STATUS[r.passed]}."
               for r in results]
+    if notes:
+        lines += ["", "To look into (written by AI, please check):"]
+        lines += [f"- {note.strip()}" for note in notes]
     return "\n".join(lines + ["", "The decision is for the loan officer to make."])

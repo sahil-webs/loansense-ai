@@ -17,9 +17,10 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
    This catches loans that are not on the salary slip.
 6. Correct any wrong value. The original value is kept. Values that are missing or hard to read must
    be checked before the review can run.
-7. Run the review. It checks that all EMIs together are at most 40% of salary, that the credit score is
-   at least 700, and that nothing is overdue. It shows the policy clauses and drafts a memo. No credit
-   history is left for the officer to judge; it is not a low score.
+7. Run the review. It checks that all EMIs together are at most 40% of salary, that the credit score
+   is at least 700, and that nothing is overdue. It shows the policy clauses and drafts a memo. If
+   Ollama is on, AI notes say what to look into. No credit history is left for the officer to judge;
+   it is not a low score.
 8. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
 Officers can also **ask the policy** a question in plain words. The app finds the closest clauses. With
@@ -79,6 +80,41 @@ python -m pytest
 
 They use SQLite. To run them on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name
 ends in `_test`. Everything in it is deleted.
+
+## The review workflow
+
+```mermaid
+flowchart TD
+    A[Check documents] -->|missing| X[Stop and tell the officer]
+    A --> B[Check values]
+    B -->|unclear value| X
+    B --> C[Run the rules: plain code]
+    C -->|nothing flagged| F[Write memo]
+    C -->|flags| D[AI explains each flag]
+    D --> E[Check the notes: plain code]
+    E -->|not usable: one more try| D
+    E -->|good, or still not usable| F
+    F --> G[Officer decides]
+```
+
+The steps are fixed, in a [LangGraph](https://github.com/langchain-ai/langgraph) graph (`agent/workflow.py`).
+
+- **The AI cannot change a result.** It only explains flags. Notes that contain a new number or words such as
+  "approve" are not shown.
+- **It works without the AI.** If Ollama is off, the memo is written without notes.
+- **Text from documents never reaches the AI.** It gets the rule results and policy clauses only, so
+  instructions hidden in a slip have nothing to act on.
+- **The officer decides in a separate step.** The state is kept in the database, not in the graph, so there is
+  one source of truth and a review can wait for days.
+
+`python -m eval.review_notes` prints the notes for 12 made-up cases, to be read by a person.
+
+There is also a small practice agent, where the AI picks the steps itself. It has two tools, at most five steps,
+and cannot see or change an application:
+
+```bash
+python -m agent.practice "Can someone who earns 40000 and pays an EMI of 12000 borrow 100000 for 24 months?"
+```
 
 ## How well it reads slips
 
@@ -219,7 +255,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 | `api/` | FastAPI routes, sign in and database |
 | `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |
-| `agent/` | Policy rules and memo template |
+| `agent/` | Policy rules, review workflow, memo and practice agent |
 | `data/` | Fake salary slip and credit report generators, and samples |
 | `rag/` | Policy search and written answers |
 | `ml/` | Risk model demo: data, training and scores |
@@ -242,7 +278,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
   this one layout. A real lender gets reports from a bureau it is a member of, with the applicant's consent.
 - Matching EMI totals do not prove that no loan is hidden: loans from people or lenders outside the
   bureau appear in neither document.
-- Written policy answers can be wrong. They are not used in any rule check, memo or decision.
+- AI text can be wrong: the policy answers and the notes in the memo. Neither is used in a rule check.
 - With Docker, the API looks for Ollama on the host computer. This has not been tested yet.
 - Most policy clauses are only for reading. The app checks the ones listed at the top of the policy.
-- OCR and policy search use ready-made models. The agent comes later.
+- OCR, policy search and the written text use ready-made models.

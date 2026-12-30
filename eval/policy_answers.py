@@ -6,7 +6,8 @@ import time
 from collections import Counter
 
 from eval.policy_search import QUESTIONS
-from rag.answer import MODEL, answer
+from rag.answer import answer
+from rag.model import MODEL
 
 
 def outcome(question: dict, result) -> str:

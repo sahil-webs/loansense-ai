@@ -8,8 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 
-from agent.memo import write_memo
-from agent.rules import calculate_emi, check_emi, check_overdue, check_score
+from agent.workflow import Case, run_review
 from api import db
 from api.auth import Officer
 from api.db import (
@@ -326,44 +325,46 @@ def correct_field(field_id: int, body: Correction, officer: Officer):
         return describe(conn, application.id)
 
 
+def get_case(conn, application) -> Case:
+    present = get_document_types(conn, application.id)
+    rows = get_fields(conn, application.id)
+    return Case(
+        applicant_name=application.applicant_name,
+        amount=hundredths(application.amount_paise),
+        annual_rate=hundredths(application.rate_points),
+        months=application.months,
+        missing=tuple(text for kind, text in REQUIRED.items() if kind not in present),
+        unchecked=tuple(row["name"] for row in rows if row["needs_check"]),
+        values={row["name"]: row["value"] for row in rows},
+    )
+
+
 @router.post("/applications/{application_id}/review")
 def review(application_id: int, officer: Officer):
     with db.transaction() as conn:
-        application = get_open_application(conn, application_id)
-        present = get_document_types(conn, application_id)
-        missing = [text for kind, text in REQUIRED.items() if kind not in present]
-        if missing:
-            raise HTTPException(409, f"Missing: {', '.join(missing)}.")
-        rows = get_fields(conn, application_id)
-        unchecked = [row["name"] for row in rows if row["needs_check"]]
-        if unchecked:
-            raise HTTPException(409, f"Check and save these values first: {', '.join(unchecked)}.")
-        values = {row["name"]: row["value"] for row in rows}
-        score = values.pop("credit_score")
-        money = {name: Decimal(value) for name, value in values.items()}
-        if money["gross_salary"] == 0:
-            raise HTTPException(409, "Gross salary must be more than zero. Please correct it.")
+        case = get_case(conn, get_open_application(conn, application_id))
+    # The AI can take a minute. Do not keep the application locked while it writes.
+    outcome = run_review(case)
+    if outcome.get("problem"):
+        raise HTTPException(409, outcome["problem"])
 
-        amount, rate = hundredths(application.amount_paise), hundredths(application.rate_points)
-        new_emi = calculate_emi(amount, rate, application.months)
-        results = [
-            check_emi(money["gross_salary"], money["existing_emi"], new_emi),
-            check_score(None if score == NO_HISTORY else int(score)),
-            check_overdue(money["overdue"]),
-        ]
-        memo = write_memo(application.applicant_name, amount, rate, application.months,
-                          money["gross_salary"], money["loan_emi"], money["report_emi"],
-                          money["existing_emi"], new_emi, results)
+    with db.transaction() as conn:
+        if get_case(conn, get_open_application(conn, application_id)) != case:
+            raise HTTPException(409, "A value changed during the review. Run it again.")
         conn.execute(rule_results.delete().where(rule_results.c.application_id == application_id))
         conn.execute(rule_results.insert(), [
             {"application_id": application_id, "rule": result.rule, "passed": result.passed,
-             "input_value": result.input_value, "clause": result.clause} for result in results])
+             "input_value": result.input_value, "clause": result.clause}
+            for result in outcome["results"]])
         older = conn.scalar(select(func.count()).select_from(memos)
                             .where(memos.c.application_id == application_id))
         conn.execute(memos.insert().values(
-            application_id=application_id, text=memo, version=older + 1))
+            application_id=application_id, text=outcome["memo"], version=older + 1))
         set_status(conn, application_id, "reviewed")
-        db.log(conn, officer.id, "ran review", application_id)
+        action = "ran review"
+        if problem := outcome.get("notes_problem"):
+            action += f" (no AI notes: {problem})"
+        db.log(conn, officer.id, action, application_id)
         return describe(conn, application_id)
 
 
