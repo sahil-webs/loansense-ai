@@ -1,5 +1,7 @@
 # LoanSense AI
 
+[![Tests](https://github.com/sahil-webs/loansense-ai/actions/workflows/tests.yml/badge.svg)](https://github.com/sahil-webs/loansense-ai/actions/workflows/tests.yml)
+
 A loan review assistant for a patpedhi (credit society). It reads a salary slip and a credit
 report, checks policy rules, drafts a memo, and waits for the loan officer to decide.
 
@@ -78,7 +80,8 @@ Run the tests:
 python -m pytest
 ```
 
-They use SQLite. To run them on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name
+GitHub runs them on every push, on SQLite and PostgreSQL. On your computer they use SQLite. To run them
+on PostgreSQL, set `TEST_DATABASE_URL` to an empty database whose name
 ends in `_test`. Everything in it is deleted.
 
 ## The review workflow
