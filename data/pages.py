@@ -172,6 +172,138 @@ PRACTICE: dict[str, dict[str, Layout]] = {
 }
 
 
+# Unseen layouts: written after both page type methods were frozen
+
+def slip_full(rng):
+    pdf = new_page("Helvetica", 10)
+    write(pdf, ["TESTING ENGINEERS PVT LTD (FAKE DATA)", "Salary Statement for November 2026"])
+    table(pdf, [["Employee", person(rng), "Bank Account No", f"XXXX{rng.randrange(1000, 9999)}"],
+                ["Days Worked", "26", "Department", "Accounts"]], [35, 50, 40, 45])
+    pdf.ln()
+    table(pdf, [["Earnings", "Rs.", "Deductions", "Rs."],
+                ["Basic", money(rng), "PF", money(rng, 200, 3000)],
+                ["HRA", money(rng), "ESI", money(rng, 50, 700)],
+                ["Conveyance", money(rng), "Loan", money(rng)],
+                ["Gross", money(rng), "Total", money(rng)]], [45, 40, 45, 40], align="R")
+    write(pdf, ["", f"Net Pay: {money(rng)}", "This is a computer generated slip. No signature needed."])
+    return pdf
+
+
+def slip_remuneration(rng):
+    pdf = new_page("Times", 12)
+    write(pdf, ["Rehearsal School (FAKE DATA)", "Monthly Remuneration", f"Teacher: {person(rng)}", "",
+                f"Consolidated pay      {money(rng)}", f"Less: society loan      {money(rng)}",
+                f"Take home      {money(rng)}"])
+    return pdf
+
+
+def slip_codes(rng):
+    pdf = new_page("Courier", 10)
+    write(pdf, [f"MOCKUP LOGISTICS (FAKE DATA)  EMP {rng.randrange(100, 999)}  {person(rng)}", "PAY ADVICE"])
+    table(pdf, [["BASIC", "DA", "HRA", "GROSS", "PF", "ADV", "NET"],
+                [str(rng.randrange(500, 60000)) for _ in range(7)]], [26] * 7)
+    return pdf
+
+
+def passbook(rng):
+    pdf = new_page("Times", 10)
+    write(pdf, ["SPECIMEN PATSANSTHA (FAKE DATA)", f"Savings Passbook   Member: {person(rng)}"])
+    table(pdf, [["Date", "Details", "Paid Out", "Paid In", "Balance"]]
+          + transactions(rng, 6, 20), [26, 60, 30, 30, 34])
+    return pdf
+
+
+def mini_statement(rng):
+    pdf = new_page("Courier", 12)
+    write(pdf, ["PLACEHOLDER BANK (FAKE DATA)", "MINI STATEMENT", f"A/C XXXX{rng.randrange(1000, 9999)}"])
+    for date, _, debit, credit, _ in transactions(rng, 6, 11):
+        write(pdf, [f"{date[:5]}  {'DR' if debit else 'CR'}  {debit or credit}"])
+    write(pdf, [f"AVAIL BAL {money(rng)}"])
+    return pdf
+
+
+def statement_summary(rng):
+    pdf = new_page("Helvetica", 9)
+    write(pdf, ["IMAGINARY BANK (FAKE DATA)", "Account Summary", person(rng)])
+    table(pdf, [["Total Deposits (Cr)", money(rng)], ["Total Withdrawals (Dr)", money(rng)]], [60, 40])
+    write(pdf, [""])
+    rows = [[date, date, text, debit or credit, balance]
+            for date, text, debit, credit, balance in transactions(rng, 6, 16)]
+    table(pdf, [["Posted", "Value Date", "Transaction", "Amount", "Running Balance"]] + rows,
+          [28, 28, 55, 32, 38], border=0, align="R")
+    return pdf
+
+
+def form_advance(rng):
+    pdf = new_page("Times", 12)
+    write(pdf, ["To, The Chairman, Dummy Society (FAKE DATA)", "Request for Advance", "",
+                f"I, {person(rng)}, member no. {rng.randrange(10, 999)}, request a loan of",
+                f"Rs. {money(rng)} for {rng.choice(['house repair', 'school fees', 'a wedding'])}.",
+                f"I will repay it in {rng.choice([12, 24, 36])} instalments.", "",
+                f"Surety 1: {person(rng)}", f"Surety 2: {person(rng)}", "", "Member's sign: __________"])
+    return pdf
+
+
+def form_two_columns(rng):
+    pdf = new_page("Helvetica", 9)
+    write(pdf, ["PRETEND CREDIT SOCIETY (FAKE DATA)", "LOAN PROPOSAL"])
+    table(pdf, [["Name", person(rng), "Mobile", "XXXXXXXXXX"],
+                ["Gross Salary", money(rng), "Net Salary", money(rng)],
+                ["Loan Type", "Personal", "Amount", money(rng)],
+                ["Tenure", "24 months", "Security", rng.choice(["Gold", "Salary", "None"])],
+                ["Nominee", person(rng), "Relation", "Spouse"]], [35, 55, 35, 55])
+    write(pdf, ["", "Sanctioned by: ____________      Date: ____________"])
+    return pdf
+
+
+def form_checklist(rng):
+    pdf = new_page("Courier", 11)
+    write(pdf, ["TRIAL PATPEDHI (FAKE DATA)", "LOAN APPLICATION", ""])
+    for field in ["NAME", "AGE", "WORK", "INCOME PER MONTH", "LOAN NEEDED", "REASON"]:
+        write(pdf, [f"{field:.<24}" + "_" * 20])
+    write(pdf, ["", "ATTACHED:", "[ ] SALARY SLIP", "[ ] BANK STATEMENT", "[ ] PHOTO"])
+    return pdf
+
+
+def rent_agreement(rng):
+    pdf = new_page("Times", 12)
+    write(pdf, ["RENT AGREEMENT (FAKE DATA)", ""])
+    pdf.multi_cell(w=0, h=8, text=f"This agreement is made on {day(rng)} between {person(rng)}, the owner, "
+                   f"and {person(rng)}, the tenant. The rent is Rs. {money(rng)} a month and the deposit "
+                   f"is Rs. {money(rng)}. The tenant will keep the house in good condition and pay "
+                   "the rent by the fifth day of each month.", new_x="LMARGIN", new_y="NEXT")
+    write(pdf, ["", "Owner's signature            Tenant's signature"])
+    return pdf
+
+
+def fee_receipt(rng):
+    pdf = new_page("Helvetica", 12)
+    write(pdf, ["EXAMPLE SCHOOL (FAKE DATA)", f"Receipt No. {rng.randrange(100, 9999)}",
+                f"Received from {person(rng)}", f"Tuition fee: Rs. {money(rng)}",
+                f"Exam fee: Rs. {money(rng, 100, 900)}", "Paid by: Cheque", "Cashier"])
+    return pdf
+
+
+def marksheet(rng):
+    pdf = new_page("Helvetica", 11)
+    write(pdf, ["SAMPLE BOARD (FAKE DATA)", "STATEMENT OF MARKS", person(rng)])
+    table(pdf, [["Subject", "Maximum", "Obtained"]]
+          + [[subject, "100", str(rng.randrange(35, 100))]
+             for subject in ["Marathi", "Hindi", "English", "Mathematics", "Science"]], [70, 40, 40])
+    return pdf
+
+
+UNSEEN: dict[str, dict[str, Layout]] = {
+    "salary_slip": {"slip_full": slip_full, "slip_remuneration": slip_remuneration,
+                    "slip_codes": slip_codes},
+    "bank_statement": {"passbook": passbook, "mini_statement": mini_statement,
+                       "statement_summary": statement_summary},
+    "loan_form": {"form_advance": form_advance, "form_two_columns": form_two_columns,
+                  "form_checklist": form_checklist},
+    "other": {"rent_agreement": rent_agreement, "fee_receipt": fee_receipt, "marksheet": marksheet},
+}
+
+
 def to_page(pdf: FPDF) -> Image.Image:
     with pypdfium2.PdfDocument(bytes(pdf.output())) as document:
         return document[0].render(scale=2).to_pil().convert("RGB")

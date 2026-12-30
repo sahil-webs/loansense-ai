@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fpdf import FPDF
 
+from data.pages import statement_grid
 from data.slips import Slip, damage, to_picture, two_sided, values_above
 
 SAMPLES = Path(__file__).parent / "samples"
@@ -34,4 +35,5 @@ if __name__ == "__main__":
     slip = Slip(40000, 12000, "Test Person Four", "indian")
     for name, layout in [("photo.jpg", two_sided), ("photo_new_layout.jpg", values_above)]:
         damage(to_picture(layout(slip)), "photo", random.Random(1)).save(SAMPLES / name)
+    statement_grid(random.Random(1)).output(str(SAMPLES / "bank_statement.pdf"))  # the wrong page type
     print(f"Slips saved in {SAMPLES}")
