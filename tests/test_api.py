@@ -96,6 +96,13 @@ def test_decision_needs_a_reason_and_is_final(client, path):
     assert client.post(path + "/review", json=OFFICER).status_code == 409
 
 
+@pytest.mark.parametrize("reason, status", [("a", 422), (" " * 10, 422), ("123456789", 422), ("1234567890", 200)])
+def test_reason_needs_at_least_10_characters(client, path, reason, status):
+    upload(client, path)
+    client.post(path + "/review", json=OFFICER)
+    assert decide(client, path, reason=reason).status_code == status
+
+
 def test_bad_uploads_are_refused(client, path):
     assert upload(client, path, name="slip.exe").status_code == 415
     assert upload(client, path, "x" * (MAX_UPLOAD_BYTES + 1)).status_code == 413

@@ -40,7 +40,7 @@ class ReviewRequest(BaseModel):
 
 class Decision(BaseModel):
     decision: Literal["approved", "rejected"]
-    reason: Text
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
     officer: Text
 
 
