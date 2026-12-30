@@ -22,9 +22,9 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
    history is left for the officer to judge; it is not a low score.
 8. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
-Officers can also **ask the policy** a question in plain words. The app finds the closest clauses on your
-own computer. If a Claude API key is set, Claude writes a short answer from those clauses and names them,
-or says that the policy does not answer.
+Officers can also **ask the policy** a question in plain words. The app finds the closest clauses. With
+Ollama, a free AI model writes a short answer from those clauses and names them, or says that the policy
+does not answer. All of this runs on your own computer, and nothing is sent out.
 
 There is also a separate **risk model demo**: XGBoost on a public credit card dataset, with reasons for
 each score. It never scores an applicant and is not part of any decision. See the
@@ -159,21 +159,42 @@ clause. That needs the written answers.
 
 ```bash
 python -m eval.policy_search
+```
+
+## How well it answers policy questions
+
+The written answers were tested once on the same 51 questions. The prompt was tuned on 18 other questions.
+
+| | Qwen 3.5 4B (default) | Qwen 3.5 2B |
+| --- | --- | --- |
+| Right clause named, of 41 | 36 | 25 |
+| Wrong clause named | 0 | 0 |
+| Gave up although the policy answers | 5 | 16 |
+| Correctly said "not found", of 10 | 9 | 10 |
+| Middle time per answer, 4 processor cores | 9 s | 4 s |
+
+The tenth "not found" answer of the 4B model said that the policy does not cover the question, but named clauses
+anyway. All its other answers on this test were read by hand and agree with the policy. In tuning it
+did make a mistake: it refused a six-week-old salary slip although the limit is two months. So the app
+always shows the clause beside the answer.
+
+Asking the model to write its answer *before* listing its sources mattered most. With the sources first, small
+models often wrote a correct answer beside an empty list.
+
+```bash
 python -m eval.policy_answers
 ```
 
-The second one scores written answers. It calls the Claude API 51 times, which costs money.
-
 ### Turn on written answers
 
-Sign in to the Claude API before starting the API server. This is optional and is billed by Anthropic.
+This is free. Install [Ollama](https://ollama.com/download), then download the model once (about 3 GB):
 
 ```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+ollama pull qwen3.5:4b
 ```
 
-With Docker, put the key in `.env`. The question and the five closest clauses are sent to Anthropic; loan
-applications and documents are not.
+It needs about 5 GB of free memory. On a computer with 8 GB in total, pull `qwen3.5:2b` and set
+`LOANSENSE_MODEL=qwen3.5:2b` before starting the API. Without Ollama, the app shows the closest clauses.
 
 ## The risk model
 
@@ -221,6 +242,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
   this one layout. A real lender gets reports from a bureau it is a member of, with the applicant's consent.
 - Matching EMI totals do not prove that no loan is hidden: loans from people or lenders outside the
   bureau appear in neither document.
-- Nothing limits how many policy questions one officer can ask, and each written answer costs money.
+- Written policy answers can be wrong. They are not used in any rule check, memo or decision.
+- With Docker, the API looks for Ollama on the host computer. This has not been tested yet.
 - Most policy clauses are only for reading. The app checks the ones listed at the top of the policy.
 - OCR and policy search use ready-made models. The agent comes later.

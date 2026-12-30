@@ -87,15 +87,14 @@ def users_page(me):
 
 def policy_page():
     st.subheader("Ask the policy")
-    st.caption("Do not type names or other details of a person. If written answers are on, your "
-               "question is sent to the Claude API.")
+    st.caption("Everything runs on this computer. Your question is not sent anywhere.")
     with st.form("policy"):
         question = st.text_input("Question", max_chars=300,
                                  placeholder="Can his wife sign as guarantor?")
         if not st.form_submit_button("Ask"):
             return
-    with st.spinner("Searching the policy. The first question takes longer."):
-        response = send("POST", "/policy/ask", timeout=180, json={"question": question})
+    with st.spinner("Searching the policy. Writing an answer can take a minute."):
+        response = send("POST", "/policy/ask", timeout=240, json={"question": question})
     if response is None or not response.ok:
         return
     result = response.json()
@@ -149,8 +148,11 @@ if me["role"] == "admin":
     st.stop()
 
 page = st.sidebar.radio("Page", ["Loan applications", "Ask the policy", "Risk model demo"])
-if page != "Loan applications":
-    policy_page() if page == "Ask the policy" else risk_demo_page()
+if page == "Ask the policy":
+    policy_page()
+    st.stop()
+if page == "Risk model demo":
+    risk_demo_page()
     st.stop()
 if st.sidebar.button("New application"):
     st.session_state.pop("application", None)

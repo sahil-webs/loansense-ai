@@ -1,17 +1,15 @@
-"""Score the written answers. This calls the Claude API 51 times, which costs money.
+"""Score the written answers. It needs Ollama. Run: python -m eval.policy_answers
 
-Run: python -m eval.policy_answers
+It prints every answer, because only a person can judge whether the wording is right.
 """
-import sys
+import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 
 from eval.policy_search import QUESTIONS
-from rag.answer import answer, get_client
+from rag.answer import MODEL, answer
 
 
-def outcome(question: dict) -> str:
-    result = answer(question["question"])
+def outcome(question: dict, result) -> str:
     if result.status == "search_only":
         return "no answer written"
     if not question["clauses"]:
@@ -19,20 +17,24 @@ def outcome(question: dict) -> str:
     if result.status == "not_found":
         return "wrongly not found"
     right = {clause.number for clause in result.clauses} & set(question["clauses"])
-    return "right clause cited" if right else "wrong clause cited"
+    return "right clause cited" if right else "WRONG CLAUSE CITED"
 
 
 def main() -> None:
-    if get_client() is None:
-        sys.exit("No key or sign-in for the Claude API was found.")
-    answer(QUESTIONS[0]["question"])  # load the search model once, before the threads start
-    with ThreadPoolExecutor(4) as pool:
-        outcomes = list(pool.map(outcome, QUESTIONS))
-    for name, count in Counter(outcomes).most_common():
+    answer("Warm up")  # load the models, so that the times are fair
+    outcomes = Counter()
+    times = []
+    for question in QUESTIONS:
+        start = time.perf_counter()
+        result = answer(question["question"])
+        times.append(time.perf_counter() - start)
+        name = outcome(question, result)
+        outcomes[name] += 1
+        cited = ", ".join(clause.number for clause in result.clauses)
+        print(f"{name}: {question['question']}\n    {result.text} [{cited}]", flush=True)
+    print(f"\n{MODEL}, middle time {sorted(times)[len(times) // 2]:.1f} s")
+    for name, count in outcomes.most_common():
         print(f"{name:25} {count}")
-    for question, name in zip(QUESTIONS, outcomes):
-        if name not in ("right clause cited", "correctly not found"):
-            print(f"    {name}: {question['question']}")
 
 
 if __name__ == "__main__":

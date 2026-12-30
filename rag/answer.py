@@ -1,92 +1,89 @@
-"""Answer a question from the policy. Claude writes the answer; this code checks its sources."""
+"""Answer a question from the policy. A free model on this computer writes it; code checks its sources."""
+import os
 from typing import Literal
 
-import anthropic
-from pydantic import BaseModel
+import requests
+from pydantic import BaseModel, ValidationError
 
 from rag.policy import Clause
 from rag.search import search
 
-MODEL = "claude-opus-5-6"
+OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+MODEL = os.environ.get("LOANSENSE_MODEL", "qwen3.5:4b")
 CLAUSES_SENT = 5
 
 PROMPT = """You help loan officers at a credit society find rules in the society's loan policy.
 
 Answer the question using only the policy clauses in the message. General knowledge about loans does not
-count, because this society's rules may differ. If the clauses do not answer the question, set found to
-false and leave answer and clauses empty: the officer will then ask a senior, which is better than acting
-on a guess. If they answer only part of it, answer that part and say what the policy does not cover.
+count, because this society's rules may differ.
 
-Write one to three short, plain sentences. In clauses, list the number of every clause the answer relies
-on. Never say that a loan is approved or rejected, because only the officer decides that."""
+In answer, write one or two short, plain sentences. If the clauses do not deal with what was asked, even if
+some are on a similar subject, say that the policy does not cover it. The officer will then ask a senior, which
+is better than acting on a guess.
+
+In clauses, list the number of every clause that your answer relies on. An answer of no relies on a clause too.
+Leave clauses empty only if the policy does not cover the question."""
 
 
 class WrittenAnswer(BaseModel):
-    found: bool
+    # The order matters: a small model must work out its answer before it can say what it relied on.
+    # With clauses first, the models that were tried often left them empty beside a correct answer.
     answer: str
     clauses: list[str]
 
 
 class Answer(BaseModel):
-    # search_only: no answer was written, so clauses are only the closest matches
+    # For answered, clauses are the sources. Otherwise they are only the closest matches.
     status: Literal["answered", "not_found", "search_only"]
     text: str
     clauses: list[Clause]
 
 
 class AnswerFailed(Exception):
-    """Claude could not be reached, or its answer could not be trusted."""
+    """The model could not be used, or its answer could not be trusted."""
 
 
-def get_client() -> anthropic.Anthropic | None:
-    """Return None if this computer has no key or sign-in for the Claude API."""
-    client = anthropic.Anthropic(timeout=40, max_retries=1)
-    return client if client.api_key or client.auth_token or client.credentials else None
-
-
-def write_answer(client: anthropic.Anthropic, question: str, clauses: list[Clause]) -> WrittenAnswer:
+def write_answer(question: str, clauses: list[Clause]) -> WrittenAnswer:
     policy = "\n".join(f"{c.number} ({c.section}) {c.text}" for c in clauses)
+    # The model can only write JSON that fits this, and can only name clauses that we sent.
+    form = WrittenAnswer.model_json_schema()
+    form["properties"]["clauses"]["items"]["enum"] = [c.number for c in clauses]
     try:
-        response = client.beta.messages.parse(
-            model=MODEL,
-            max_tokens=4000,
-            system=PROMPT,
-            messages=[{"role": "user", "content":
-                       f"<policy>\n{policy}\n</policy>\n\n<question>\n{question}\n</question>"}],
-            output_config={"effort": "low"},
-            output_format=WrittenAnswer,
-            # If a safety filter wrongly stops a question, another model tries it.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.AuthenticationError as error:
-        raise AnswerFailed("The Claude API key was refused.") from error
-    except anthropic.RateLimitError as error:
-        raise AnswerFailed("The Claude API is over its limit. Try again later.") from error
-    except anthropic.APIConnectionError as error:
-        raise AnswerFailed("The Claude API could not be reached.") from error
-    except anthropic.APIStatusError as error:
-        raise AnswerFailed(f"The Claude API returned error {error.status_code}.") from error
-    except ValueError as error:  # the reply was not in the form we asked for
+        response = requests.post(f"{OLLAMA}/api/chat", timeout=150, json={
+            "model": MODEL,
+            "messages": [
+                {"role": "system", "content": PROMPT},
+                {"role": "user", "content":
+                    f"<policy>\n{policy}\n</policy>\n\n<question>\n{question}\n</question>"}],
+            "format": form,
+            "think": False,
+            "stream": False,
+            # temperature 0: the same question gets the same answer.
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 300},
+        })
+    except requests.Timeout as error:
+        raise AnswerFailed("The AI model took too long.") from error
+    except requests.RequestException as error:
+        raise AnswerFailed("Ollama is not running, so no answer was written.") from error
+    if response.status_code == 404:
+        raise AnswerFailed(f"The AI model is missing. Run: ollama pull {MODEL}")
+    try:
+        response.raise_for_status()
+        return WrittenAnswer.model_validate_json(response.json()["message"]["content"])
+    except (requests.RequestException, KeyError, ValidationError) as error:
         raise AnswerFailed("The written answer was not usable.") from error
-    if response.stop_reason != "end_turn" or response.parsed_output is None:
-        raise AnswerFailed("The written answer was not usable.")
-    return response.parsed_output
 
 
 def answer(question: str) -> Answer:
     clauses = search(question, CLAUSES_SENT)
-    client = get_client()
-    if client is None:
-        return Answer(status="search_only", clauses=clauses,
-                      text="Written answers are off. These are the closest clauses.")
     try:
-        written = write_answer(client, question, clauses)
-        if not written.found:
-            return Answer(status="not_found", text="The policy does not seem to answer this. "
-                          "Ask a senior officer.", clauses=[])
+        written = write_answer(question, clauses)
+        if not written.clauses:
+            return Answer(status="not_found", clauses=clauses,
+                          text="The policy does not seem to answer this. Ask a senior officer. "
+                               "These are the closest clauses.")
         # An answer must name a source, and only one that we sent. The officer is then shown that
-        # clause from our own file, so Claude cannot change the wording of a rule.
+        # clause from our own file, so the model cannot change the wording of a rule.
         sources = [c for c in clauses if c.number in written.clauses]
         if not written.answer.strip() or not sources or len(sources) != len(set(written.clauses)):
             raise AnswerFailed("The written answer did not name its source correctly.")

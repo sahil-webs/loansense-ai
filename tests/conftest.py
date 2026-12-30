@@ -15,9 +15,9 @@ PASSWORD = "correct horse 1"
 
 
 @pytest.fixture(autouse=True)
-def no_real_claude_calls(monkeypatch):
-    """A developer may have a key on their computer. Tests must never spend their money."""
-    monkeypatch.setattr("rag.answer.get_client", lambda: None)
+def no_ollama(monkeypatch):
+    """Tests give the same result whether or not Ollama is running. Port 9 has nothing on it."""
+    monkeypatch.setattr("rag.answer.OLLAMA", "http://127.0.0.1:9")
 
 
 @pytest.fixture

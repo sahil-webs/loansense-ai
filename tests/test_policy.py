@@ -1,16 +1,16 @@
 import json
+from json import dumps
 from pathlib import Path
 from types import SimpleNamespace
 
-import anthropic
-import httpx2
 import numpy as np
 import pytest
+import requests
 from sqlalchemy import select
 
 from api import db
 from rag import embed, search
-from rag.answer import WrittenAnswer, answer
+from rag.answer import answer
 from rag.policy import get_clauses, read_clauses
 
 real_model = pytest.mark.skipif(not (embed.FOLDER / "model.onnx").exists(),
@@ -43,67 +43,72 @@ def found(monkeypatch):
 
 
 @pytest.fixture
-def claude(monkeypatch):
-    """Stand in for the Claude API. Set reply to an answer, or to an error to raise."""
-    fake = SimpleNamespace(reply=None, stop_reason="end_turn", request=None)
+def ollama(monkeypatch):
+    """Stand in for Ollama. Set reply to the model's text, or to an error to raise."""
+    fake = SimpleNamespace(reply="", status=200, request=None)
 
-    def parse(**request):
-        fake.request = request
+    def post(url, json, timeout):
+        fake.request = json
         if isinstance(fake.reply, Exception):
             raise fake.reply
-        return SimpleNamespace(stop_reason=fake.stop_reason, parsed_output=fake.reply)
+        response = requests.Response()
+        response.status_code = fake.status
+        response._content = dumps({"message": {"content": fake.reply}}).encode()
+        return response
 
-    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=parse)))
-    monkeypatch.setattr("rag.answer.get_client", lambda: client)
+    monkeypatch.setattr("rag.answer.requests.post", post)
     return fake
 
 
-def test_answer_shows_the_clause_from_our_own_file(found, claude):
-    claude.reply = WrittenAnswer(found=True, answer="No, a spouse cannot.", clauses=["8.3"])
+def written(text, *clauses):
+    return dumps({"clauses": clauses, "answer": text})
+
+
+def test_answer_shows_the_clause_from_our_own_file(found, ollama):
+    ollama.reply = written("No, a spouse cannot.", "8.3")
     result = answer("Can his wife sign?")
     assert (result.status, result.text) == ("answered", "No, a spouse cannot.")
     assert result.clauses == [c for c in get_clauses() if c.number == "8.3"]
-    sent = claude.request["messages"][0]["content"]
+    sent = ollama.request["messages"][1]["content"]
     assert "8.3 (Guarantors)" in sent and "Can his wife sign?" in sent
     assert "7.1 " not in sent  # only the clauses that were found
+    assert ollama.request["format"]["properties"]["clauses"]["items"]["enum"] == found
 
 
-def test_not_found(found, claude):
-    claude.reply = WrittenAnswer(found=False, answer="", clauses=[])
+def test_not_found(found, ollama):
+    ollama.reply = written("")
     result = answer("What are the opening hours?")
-    assert (result.status, result.clauses) == ("not_found", [])
+    assert result.status == "not_found"
+    assert [c.number for c in result.clauses] == found  # in case the model missed the rule
 
 
-@pytest.mark.parametrize("sources", [[], ["99.9"], ["7.1"], ["8.3", "7.1"]])
-def test_answer_without_a_real_source_is_not_shown(found, claude, sources):
-    claude.reply = WrittenAnswer(found=True, answer="INVENTED", clauses=sources)
+@pytest.mark.parametrize("reply", [
+    written("INVENTED", "99.9"),  # no such clause
+    written("INVENTED", "7.1"),  # a real clause, but not one that we sent
+    written("INVENTED", "8.3", "7.1"),
+    written("  ", "8.3"),
+    '{"clauses": ["8.3"], "answer": "INVENTED',  # cut off
+    "INVENTED",
+])
+def test_answer_without_a_real_source_is_not_shown(found, ollama, reply):
+    ollama.reply = reply
     result = answer("Can his wife sign?")
     assert result.status == "search_only"
     assert "INVENTED" not in result.text
     assert [c.number for c in result.clauses] == found
 
 
-REQUEST = httpx2.Request("POST", "https://api.anthropic.com")
-
-
-@pytest.mark.parametrize("error", [
-    anthropic.APIConnectionError(request=REQUEST),
-    anthropic.AuthenticationError("no", response=httpx2.Response(401, request=REQUEST), body=None),
-    anthropic.RateLimitError("no", response=httpx2.Response(429, request=REQUEST), body=None),
-    anthropic.InternalServerError("no", response=httpx2.Response(500, request=REQUEST), body=None),
-    ValueError("broken JSON"),
+@pytest.mark.parametrize("reply, status, message", [
+    (requests.ConnectionError(), 200, "Ollama is not running"),
+    (requests.Timeout(), 200, "took too long"),
+    ("", 404, "ollama pull"),
+    ("", 500, "not usable"),
 ])
-def test_if_claude_fails_the_clauses_are_still_shown(found, claude, error):
-    claude.reply = error
+def test_if_the_model_fails_the_clauses_are_still_shown(found, ollama, reply, status, message):
+    ollama.reply, ollama.status = reply, status
     result = answer("Can his wife sign?")
     assert (result.status, len(result.clauses)) == ("search_only", 5)
-
-
-@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens", "schema_enforcement_failed"])
-def test_unfinished_answer_is_not_shown(found, claude, stop_reason):
-    claude.stop_reason = stop_reason
-    claude.reply = WrittenAnswer(found=True, answer="Half an", clauses=["8.3"])
-    assert answer("Can his wife sign?").status == "search_only"
+    assert message in result.text
 
 
 def test_ask_endpoint(app_client, sign_in, found):

@@ -19,7 +19,9 @@ services:
     image: loansense
     environment:
       DATABASE_URL: postgresql+psycopg://loansense:${POSTGRES_PASSWORD}@db/loansense
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_URL: http://host.docker.internal:11434  # Ollama runs on this computer, not in Docker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - uploads:/app/storage
     ports:
