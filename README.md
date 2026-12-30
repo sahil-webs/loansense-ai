@@ -17,6 +17,10 @@ policy rule, drafts a memo, and waits for the loan officer to decide.
    salary, shows the policy clause, and drafts a memo.
 6. Approve or reject, with a reason. Every change is logged with the signed-in user.
 
+There is also a separate **risk model demo**: XGBoost on a public credit card dataset, with reasons for
+each score. It never scores an applicant and is not part of any decision. See the
+[model report](docs/risk_model.md).
+
 Officers handle loans. Admins add and disable users, and cannot see or decide loans.
 
 ## Run it with Docker
@@ -120,6 +124,21 @@ python -m dl.train_page_type
 
 Add `--random` or `--unseen` to the last command for the other two scores.
 
+## The risk model
+
+ROC-AUC 0.783 on 5,993 people it never saw. It catches 79% of defaulters but wrongly flags 42% of good
+payers. The [model report](docs/risk_model.md) covers the data, choices, fairness and limits.
+
+```bash
+pip install -r requirements-train.txt
+python -m ml.explore
+python -m ml.train
+python -m ml.train --test
+python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
+```
+
+`ml.explore` downloads the dataset (3 MB). The last one shows every training run.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -130,8 +149,9 @@ Add `--random` or `--unseen` to the last command for the other two scores.
 | `dl/` | OCR and reading values from documents |
 | `agent/` | Policy rule and memo template |
 | `data/` | Fake salary slip generators and samples |
+| `ml/` | Risk model demo: data, training and scores |
 | `eval/` | Scoring how well slips are read |
-| `docs/` | Sample policy |
+| `docs/` | Sample policy and risk model report |
 | `tests/` | Tests |
 
 ## Known limits
@@ -145,4 +165,4 @@ Add `--random` or `--unseen` to the last command for the other two scores.
 - The new EMI uses the reducing balance method. Some lenders use a flat rate, which costs more.
 - The amount, rate and months cannot be edited after an application is created.
 - The 40% limit is made up, not a real patpedhi's rule.
-- OCR uses a ready-made model. The risk model demo, RAG and agent come later.
+- OCR uses a ready-made model. RAG and the agent come later.

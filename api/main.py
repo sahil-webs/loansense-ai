@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from api import applications, auth, db
+from api import applications, auth, db, risk_demo
 
 
 @asynccontextmanager
@@ -16,6 +16,7 @@ async def lifespan(app):
 app = FastAPI(title="LoanSense AI", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(applications.router)
+app.include_router(risk_demo.router)
 
 
 @app.get("/health")

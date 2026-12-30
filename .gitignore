@@ -4,3 +4,4 @@ __pycache__/
 .env
 # Created when the app runs
 storage/
+mlruns/

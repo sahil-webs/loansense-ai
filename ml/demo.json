@@ -1,0 +1,197 @@
+{
+ "threshold": 0.15,
+ "people": [
+  {
+   "features": {
+    "credit_limit": 200000.0,
+    "late_now": 1.0,
+    "late_worst": 2.0,
+    "late_count": 4.0,
+    "used_now": 0.013335,
+    "used_average": 0.0250225,
+    "bill_now": 2667.0,
+    "bill_growth": -0.021675,
+    "paid_now": 0.0,
+    "paid_average": 1669.0,
+    "paid_share": 0.3334998501348786
+   },
+   "defaulted": true
+  },
+  {
+   "features": {
+    "credit_limit": 200000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.03742,
+    "used_average": 0.06538083333333333,
+    "bill_now": 7484.0,
+    "bill_growth": -0.011845,
+    "paid_now": 2000.0,
+    "paid_average": 6500.0,
+    "paid_share": 0.4970875766343347
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 30000.0,
+    "late_now": 4.0,
+    "late_worst": 4.0,
+    "late_count": 4.0,
+    "used_now": 1.0362333333333333,
+    "used_average": 0.8697833333333334,
+    "bill_now": 31087.0,
+    "bill_growth": 0.3409333333333333,
+    "paid_now": 0.0,
+    "paid_average": 866.6666666666666,
+    "paid_share": 0.03321389107121186
+   },
+   "defaulted": true
+  },
+  {
+   "features": {
+    "credit_limit": 140000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.99215,
+    "used_average": 0.7381464285714285,
+    "bill_now": 138901.0,
+    "bill_growth": 0.6399357142857143,
+    "paid_now": 5600.0,
+    "paid_average": 8561.666666666666,
+    "paid_share": 0.08284909272421428
+   },
+   "defaulted": true
+  },
+  {
+   "features": {
+    "credit_limit": 290000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.5957172413793104,
+    "used_average": 0.6059017241379311,
+    "bill_now": 172758.0,
+    "bill_growth": -0.013627586206896553,
+    "paid_now": 8100.0,
+    "paid_average": 7400.0,
+    "paid_share": 0.04211448880693637
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 240000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.0,
+    "used_average": 0.006956944444444444,
+    "bill_now": 0.0,
+    "bill_growth": -0.0337125,
+    "paid_now": 0.0,
+    "paid_average": 1696.3333333333333,
+    "paid_share": 1.0
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 180000.0,
+    "late_now": 1.0,
+    "late_worst": 2.0,
+    "late_count": 2.0,
+    "used_now": 0.0,
+    "used_average": 0.0009055555555555556,
+    "bill_now": 0.0,
+    "bill_growth": 0.0,
+    "paid_now": 199.0,
+    "paid_average": 129.83333333333334,
+    "paid_share": 0.7965235173824131
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 200000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.00198,
+    "used_average": 0.00198,
+    "bill_now": 396.0,
+    "bill_growth": 0.0,
+    "paid_now": 396.0,
+    "paid_average": 396.0,
+    "paid_share": 1.0
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 470000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.3130063829787234,
+    "used_average": 0.22703333333333334,
+    "bill_now": 147113.0,
+    "bill_growth": 0.20002765957446808,
+    "paid_now": 5000.0,
+    "paid_average": 11334.166666666666,
+    "paid_share": 0.1062189761868317
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 290000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 0.001193103448275862,
+    "used_average": 0.011920114942528736,
+    "bill_now": 346.0,
+    "bill_growth": -0.0024344827586206897,
+    "paid_now": 0.0,
+    "paid_average": 3662.8333333333335,
+    "paid_share": 1.0
+   },
+   "defaulted": true
+  },
+  {
+   "features": {
+    "credit_limit": 50000.0,
+    "late_now": 0.0,
+    "late_worst": 0.0,
+    "late_count": 0.0,
+    "used_now": 1.0708,
+    "used_average": 0.7967733333333333,
+    "bill_now": 53540.0,
+    "bill_growth": 0.52678,
+    "paid_now": 1066.0,
+    "paid_average": 9185.166666666666,
+    "paid_share": 0.23055908832290237
+   },
+   "defaulted": false
+  },
+  {
+   "features": {
+    "credit_limit": 30000.0,
+    "late_now": 1.0,
+    "late_worst": 2.0,
+    "late_count": 6.0,
+    "used_now": 0.8524666666666667,
+    "used_average": 0.8464833333333334,
+    "bill_now": 25574.0,
+    "bill_growth": -0.02666666666666667,
+    "paid_now": 0.0,
+    "paid_average": 1041.1666666666667,
+    "paid_share": 0.0409996915342561
+   },
+   "defaulted": false
+  }
+ ]
+}

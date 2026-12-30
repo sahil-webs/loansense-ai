@@ -78,6 +78,27 @@ def users_page(me):
                 st.rerun()
 
 
+def risk_demo_page():
+    st.subheader("Risk model demo")
+    st.info("This is not part of any loan decision. It shows credit card customers of a bank in "
+            "Taiwan in 2005, from a public dataset. They do not represent patpedhi members.")
+    response = send("GET", "/risk-demo")
+    if response is None or not response.ok:
+        return
+    people = {person["number"]: person for person in response.json()}
+    person = people[st.selectbox("Person", people, format_func=lambda n: f"Person {n}")]
+    st.metric("Estimated risk of missing the next payment", f"{person['risk']:.0%}")
+    st.text(f"The model {'flags' if person['flagged'] else 'does not flag'} this person. "
+            f"It flags a risk of {person['threshold']:.0%} or more.")
+    st.markdown("#### What moved the estimate most")
+    for reason in person["reasons"]:
+        st.text(f"{'▲ raises' if reason['raises_risk'] else '▼ lowers'}   {reason['text']}")
+    st.markdown("#### What really happened")
+    st.text("Missed the next payment." if person["defaulted"] else "Paid.")
+    if person["defaulted"] != person["flagged"]:
+        st.warning("The model was wrong about this person.")
+
+
 st.title("LoanSense AI")
 st.warning("Fake data only. Never upload real member records, Aadhaar or PAN.")
 me = st.session_state.get("user")
@@ -93,6 +114,9 @@ if me["role"] == "admin":
     users_page(me)
     st.stop()
 
+if st.sidebar.radio("Page", ["Loan applications", "Risk model demo"]) == "Risk model demo":
+    risk_demo_page()
+    st.stop()
 if st.sidebar.button("New application"):
     st.session_state.pop("application", None)
 open_id = st.sidebar.number_input("Application number", min_value=1, step=1)
