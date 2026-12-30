@@ -1,0 +1,66 @@
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+enableStaticServing = true  # the font files in ui/static
+maxUploadSize = 10  # MB, the same limit as the API
+
+[theme]
+base = "light"
+primaryColor = "#7a1f3d"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f3f4"
+textColor = "#2a1a20"
+borderColor = "#ddd3d6"
+linkColor = "#7a1f3d"
+baseRadius = "6px"
+showWidgetBorder = true
+font = "Mukta, 'Segoe UI', sans-serif"
+headingFontWeights = [700, 700, 600, 600]
+headingFontSizes = ["2.25rem", "1.6rem", "1.25rem", "1.1rem"]
+
+[theme.sidebar]
+backgroundColor = "#4c1127"
+secondaryBackgroundColor = "#641a36"
+textColor = "#ffffff"
+primaryColor = "#ffffff"
+borderColor = "#8a4a61"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-400-normal.woff2"
+weight = 400
+unicodeRange = "U+0000-00FF, U+2000-206F, U+2122, U+2190-2193"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-ext-400-normal.woff2"
+weight = 400
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20C0"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-600-normal.woff2"
+weight = 600
+unicodeRange = "U+0000-00FF, U+2000-206F, U+2122, U+2190-2193"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-ext-600-normal.woff2"
+weight = 600
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20C0"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-700-normal.woff2"
+weight = 700
+unicodeRange = "U+0000-00FF, U+2000-206F, U+2122, U+2190-2193"
+
+[[theme.fontFaces]]
+family = "Mukta"
+url = "app/static/mukta-latin-ext-700-normal.woff2"
+weight = 700
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20C0"

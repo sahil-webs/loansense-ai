@@ -17,7 +17,7 @@ def login(client, username="officer1", password=PASSWORD):
 
 @pytest.mark.parametrize(
     "method, url",
-    [("GET", "/applications/1"), ("POST", "/applications"), ("POST", "/applications/1/documents"),
+    [("GET", "/applications"), ("GET", "/applications/1"), ("POST", "/applications"), ("POST", "/applications/1/documents"),
      ("POST", "/applications/1/credit-report"), ("PATCH", "/fields/1"), ("POST", "/applications/1/review"),
      ("POST", "/applications/1/decision"), ("GET", "/users"), ("POST", "/users"),
      ("PATCH", "/users/1"), ("POST", "/auth/logout")],

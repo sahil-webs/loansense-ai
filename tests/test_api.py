@@ -288,3 +288,13 @@ def test_value_changed_while_the_ai_was_writing(client, path, monkeypatch):
     assert response.status_code == 409
     assert "changed during the review" in response.json()["detail"]
     assert client.get(path).json()["memo"] is None
+
+
+def test_officer_sees_all_applications_newest_first(client, path):
+    client.post("/applications", json={
+        "applicant_name": "Second Person", "amount": 1250000, "annual_rate": 12, "months": 24})
+    rows = client.get("/applications").json()
+    assert [row["applicant_name"] for row in rows][0] == "Second Person"
+    assert rows[0]["amount"] == "1250000.00" and rows[0]["status"] == "new"
+    assert len(rows) == 2
+    assert client.get(path).json()["new_emi"] == "4707.35"

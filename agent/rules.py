@@ -17,6 +17,17 @@ class RuleResult:
     clause: str
 
 
+def grouped(amount: Decimal) -> str:
+    """Write an amount the Indian way: 1,00,000.00 and not 100,000.00."""
+    whole, paise = f"{amount:.2f}".split(".")
+    start, last = whole[:-3], whole[-3:]
+    pairs = []
+    while start:
+        pairs.insert(0, start[-2:])
+        start = start[:-2]
+    return ",".join([*pairs, last]) + "." + paise
+
+
 def calculate_emi(amount: Decimal, annual_rate: Decimal, months: int) -> Decimal:
     """Monthly payment for a loan where interest is charged on the remaining balance.
 
@@ -56,7 +67,7 @@ def check_score(score: int | None) -> RuleResult:
 def check_overdue(overdue: Decimal) -> RuleResult:
     return RuleResult(
         rule="No loan payment is overdue now",
-        input_value=f"Rs. {overdue:,.2f} overdue",
+        input_value=f"Rs. {grouped(overdue)} overdue",
         passed=overdue == 0,
         clause="4.4",
     )

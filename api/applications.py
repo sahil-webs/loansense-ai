@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 
+from agent.rules import calculate_emi
 from agent.workflow import Case, run_review
 from api import db
 from api.auth import Officer
@@ -120,6 +121,8 @@ def describe(conn, application_id: int) -> dict:
         "amount": str(hundredths(application.amount_paise)),
         "annual_rate": str(hundredths(application.rate_points)),
         "months": application.months,
+        "new_emi": str(calculate_emi(hundredths(application.amount_paise),
+                                     hundredths(application.rate_points), application.months)),
         "status": application.status,
         "documents": get_document_types(conn, application_id),
         "report_loans": get_report_loans(conn, application_id),
@@ -162,6 +165,15 @@ def create_application(body: NewApplication, officer: Officer):
         )).inserted_primary_key[0]
         db.log(conn, officer.id, "created application", application_id)
         return describe(conn, application_id)
+
+
+@router.get("/applications")
+def list_applications(_: Officer):
+    """The newest applications first."""
+    with db.transaction() as conn:
+        rows = conn.execute(select(applications).order_by(applications.c.id.desc()).limit(200)).all()
+    return [{"id": row.id, "applicant_name": row.applicant_name, "status": row.status,
+             "amount": str(hundredths(row.amount_paise)), "months": row.months} for row in rows]
 
 
 @router.get("/applications/{application_id}")

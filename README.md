@@ -7,11 +7,13 @@ report, checks policy rules, drafts a memo, and waits for the loan officer to de
 
 **Fake data only.** Never use real member records, Aadhaar or PAN. The system advises; a person decides.
 
-<img src="docs/images/review.png" width="560" alt="A finished review: one rule needs closer review, two are OK, with a draft memo and AI notes">
+<img src="docs/images/sign_in.png" width="720" alt="The sign-in page, with a salary slip and a credit report that show different EMIs">
+
+<img src="docs/images/review.png" width="720" alt="A finished review: one rule needs closer review, two are OK, with a draft memo and AI notes">
 
 Here the salary slip showed an EMI of Rs. 12,000, but the credit report showed Rs. 15,500. The app does not guess:
 
-<img src="docs/images/hidden_loan.png" width="560" alt="A warning that the slip and the credit report show different EMIs">
+<img src="docs/images/hidden_loan.png" width="720" alt="A warning that the slip and the credit report show different EMIs">
 
 ## Results
 
@@ -55,7 +57,7 @@ There is also a separate **risk model demo**: XGBoost on a public credit card da
 each score. It never scores an applicant and is not part of any decision. See the
 [model report](docs/risk_model.md).
 
-<img src="docs/images/policy.png" width="560" alt="A policy question, a short answer, and the clause it came from">
+<img src="docs/images/policy.png" width="720" alt="A policy question, a short answer, and the clause it came from">
 
 Officers handle loans. Admins add and disable users, and cannot see or decide loans.
 
@@ -176,7 +178,7 @@ python -m mlflow ui --backend-store-uri sqlite:///storage/mlflow.db
 
 | Folder | What it holds |
 | --- | --- |
-| `ui/` | Officer's screen (Streamlit) |
+| `ui/` | The screens (Streamlit), their style and the [Mukta](https://fonts.google.com/specimen/Mukta) font |
 | `api/` | FastAPI routes, sign in and database |
 | `migrations/` | Database changes, in order (Alembic) |
 | `dl/` | OCR and reading values from documents |
