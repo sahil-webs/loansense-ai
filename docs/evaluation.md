@@ -106,3 +106,36 @@ models often wrote a correct answer beside an empty list.
 ```bash
 python -m eval.policy_answers
 ```
+
+## The chatbot
+
+The first version asked the AI to sort each message and pick out its numbers. On 16 short made-up conversations,
+Qwen 3.5 2B got 6 wrong, such as treating "Can his wife sign as guarantor?" as small talk. The 4B model often
+missed that "no other loans" means an EMI of 0. So plain code now does this step, and the AI only writes policy
+answers.
+
+The code was improved on 14 more conversations. Then it got 13 right out of 14 new ones. In the other one, the
+officer wrote "take home" and "pays 6000 per month", and the chatbot asked for the salary and the EMI again.
+
+The whole chatbot with the AI, on 17 conversations:
+
+| | Qwen 3.5 4B (default) | Qwen 3.5 2B |
+| --- | --- | --- |
+| Right kind of answer, EMI or clause | 17 | 17 |
+| Named the right clause and at most one more, of 8 | 8 | 7 |
+| Middle time per message, 4 processor cores | 5 s | 2 s |
+
+These 17 were also used while building, so expect lower scores on real questions. They check the clause, not every
+word: asked about repaying after 4 months, the 2B model answered "Yes", but did not say clearly that there is a
+charge. The larger test of policy answers above is the better guide.
+
+```bash
+python -m eval.chat_messages
+```
+
+## A slow AI because of an animation
+
+While building the website, a review took over 110 seconds with the 2B model instead of 8. The page was the cause. Its
+spinner made the browser redraw everything 60 times a second. That kept one of four processor cores busy, and the
+AI needs them all. The page now shows a counter that changes once a second. This was measured on a computer without a
+graphics card, where drawing is most expensive.

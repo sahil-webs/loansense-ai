@@ -35,17 +35,6 @@ services:
       interval: 5s
       retries: 20
 
-  ui:
-    image: loansense
-    command: python -m streamlit run ui/app.py --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
-    environment:
-      LOANSENSE_API: http://api:8000
-    ports:
-      - "127.0.0.1:8501:8501"
-    depends_on:
-      api:
-        condition: service_healthy
-
 volumes:
   database:
   uploads:

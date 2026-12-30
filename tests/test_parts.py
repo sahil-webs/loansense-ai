@@ -6,7 +6,7 @@ import pytest
 from fpdf import FPDF
 from PIL import Image
 
-from agent.rules import calculate_emi, check_emi
+from agent.rules import calculate_emi, check_emi, grouped, largest_loan
 from api.applications import MIN_CONFIDENCE
 from data.make_slip import make_slip
 from data.slips import Slip, damage, to_picture, two_sided
@@ -147,3 +147,26 @@ def test_long_scan_is_refused():
         pdf.add_page()
     with pytest.raises(UnreadableDocument, match="at most 3 pages"):
         read_rows(".pdf", bytes(pdf.output()))
+
+
+@pytest.mark.parametrize("amount, text", [
+    ("0", "0.00"), ("999.5", "999.50"), ("12000", "12,000.00"), ("100000", "1,00,000.00"),
+    ("1234567.89", "12,34,567.89"), ("100000000", "10,00,00,000.00"),
+])
+def test_amounts_are_grouped_the_indian_way(amount, text):
+    assert grouped(Decimal(amount)) == text
+
+
+@pytest.mark.parametrize("salary, existing, rate, months", [
+    (40000, 12000, 12, 24), (40000, 15500, "10.5", 7), (55555, 0, 0, 36), (18000, 7100, 50, 360),
+])
+def test_largest_loan_is_the_last_one_that_fits(salary, existing, rate, months):
+    salary, existing, rate = Decimal(salary), Decimal(existing), Decimal(rate)
+    largest = largest_loan(salary, existing, rate, months)
+    assert largest > 0
+    assert check_emi(salary, existing, calculate_emi(largest, rate, months)).passed
+    assert not check_emi(salary, existing, calculate_emi(largest + 200, rate, months)).passed
+
+
+def test_no_loan_fits_when_the_limit_is_used_up():
+    assert largest_loan(Decimal(40000), Decimal(16000), Decimal(12), 24) == 0

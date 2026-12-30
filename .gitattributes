@@ -1,0 +1,2 @@
+# Do not let Windows change line endings in the built website.
+web/dist/** -text linguist-generated

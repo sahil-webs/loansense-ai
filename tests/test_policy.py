@@ -6,9 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import requests
-from sqlalchemy import select
 
-from api import db
 from rag import embed, search
 from rag.answer import answer
 from rag.policy import get_clauses, read_clauses
@@ -111,22 +109,6 @@ def test_if_the_model_fails_the_clauses_are_still_shown(found, ollama, reply, st
     assert message in result.text
 
 
-def test_ask_endpoint(app_client, sign_in, found):
-    body = {"question": "Can Ramesh's wife sign?"}
-    assert app_client.post("/policy/ask", json=body).status_code == 401
-    assert sign_in("boss", "admin").post("/policy/ask", json=body).status_code == 403
-    officer = sign_in("officer1", "officer")
-    response = officer.post("/policy/ask", json=body)
-    assert response.json()["status"] == "search_only"
-    assert response.json()["clauses"][0]["number"] == "8.3"
-    assert officer.post("/policy/ask", json={"question": "  a "}).status_code == 422
-    assert officer.post("/policy/ask", json={"question": "a" * 301}).status_code == 422
-    with db.transaction() as conn:
-        log = list(conn.scalars(select(db.audit_log.c.action)))
-    assert log[-1] == "asked a policy question (search_only)"
-    assert "Ramesh" not in " ".join(log)
-
-
 def test_no_internet_for_the_search_model(sign_in, monkeypatch, tmp_path):
     def fail(*args, **kwargs):
         raise embed.requests.ConnectionError
@@ -134,7 +116,8 @@ def test_no_internet_for_the_search_model(sign_in, monkeypatch, tmp_path):
     monkeypatch.setattr(embed.requests, "get", fail)
     embed.load.cache_clear()
     search.clause_vectors.cache_clear()
-    response = sign_in("officer1", "officer").post("/policy/ask", json={"question": "Any fee?"})
+    response = sign_in("officer1", "officer").post(
+        "/chat", json={"messages": [{"role": "user", "content": "Any fee?"}]})
     assert response.status_code == 503
     assert "search model" in response.json()["detail"]
 

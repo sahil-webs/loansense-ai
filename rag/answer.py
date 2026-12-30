@@ -36,15 +36,16 @@ class Answer(BaseModel):
     clauses: list[Clause]
 
 
-def write_answer(question: str, clauses: list[Clause]) -> WrittenAnswer:
+def write_answer(question: str, clauses: list[Clause], earlier: str | None = None) -> WrittenAnswer:
     policy = "\n".join(f"{c.number} ({c.section}) {c.text}" for c in clauses)
     # The model can only write JSON that fits this, and can only name clauses that we sent.
     form = WrittenAnswer.model_json_schema()
     form["properties"]["clauses"]["items"]["enum"] = [c.number for c in clauses]
+    before = f"<earlier_question>\n{earlier}\n</earlier_question>\n\n" if earlier else ""
     reply = chat([
         {"role": "system", "content": PROMPT},
         {"role": "user", "content":
-            f"<policy>\n{policy}\n</policy>\n\n<question>\n{question}\n</question>"},
+            f"<policy>\n{policy}\n</policy>\n\n{before}<question>\n{question}\n</question>"},
     ], format=form)
     try:
         return WrittenAnswer.model_validate_json(reply["content"])
@@ -52,10 +53,19 @@ def write_answer(question: str, clauses: list[Clause]) -> WrittenAnswer:
         raise ModelFailed("The written answer was not usable.") from error
 
 
-def answer(question: str) -> Answer:
-    clauses = search(question, CLAUSES_SENT)
+def find_clauses(question: str, earlier: str | None) -> list[Clause]:
+    if not earlier:
+        return search(question, CLAUSES_SENT)
+    # "And for his brother?" only makes sense with the question before it. "Is there a fee?" is clear alone.
+    both = search(question, 3) + search(f"{earlier} {question}", 3)
+    return list({clause.number: clause for clause in both}.values())[:CLAUSES_SENT]
+
+
+def answer(question: str, earlier: str | None = None) -> Answer:
+    """earlier: the question before this one in a chat, if any."""
+    clauses = find_clauses(question, earlier)
     try:
-        written = write_answer(question, clauses)
+        written = write_answer(question, clauses, earlier)
         if not written.clauses:
             return Answer(status="not_found", clauses=clauses,
                           text="The policy does not seem to answer this. Ask a senior officer. "

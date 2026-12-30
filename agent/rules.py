@@ -71,3 +71,16 @@ def check_overdue(overdue: Decimal) -> RuleResult:
         passed=overdue == 0,
         clause="4.4",
     )
+
+
+def largest_loan(gross_salary: Decimal, existing_emi: Decimal, annual_rate: Decimal, months: int) -> Decimal:
+    """The largest loan that keeps all EMIs within the limit, rounded down to Rs. 100."""
+    room = gross_salary * EMI_LIMIT - existing_emi
+    if room <= 0:
+        return Decimal(0)
+    per_lakh = calculate_emi(Decimal(100000), annual_rate, months)
+    amount = room / per_lakh * 100000 // 100 * 100
+    # per_lakh is rounded to a paisa, so the result can be a step too high.
+    while amount > 0 and calculate_emi(amount, annual_rate, months) > room:
+        amount -= 100
+    return amount

@@ -1,0 +1,19 @@
+[
+ {"messages": ["Can someone earning 40000 with an EMI of 12000 borrow 1 lakh for 24 months?"], "kind": "emi", "emi": "4707.35"},
+ {"messages": ["Salary 30,000, no other loans, wants 60,000 for 1 year at 12%"], "kind": "emi", "emi": "5330.93"},
+ {"messages": ["How much is the EMI for a loan of 50000?"], "kind": "emi", "emi": null},
+ {"messages": ["He earns 50000 and pays 5000 EMI. Can he take 2 lakh for 3 years?"], "kind": "emi", "emi": "6642.86"},
+ {"messages": ["Can someone earning 40000 with an EMI of 12000 borrow 1 lakh for 24 months?", "What if it is 36 months?"], "kind": "emi", "emi": "3321.43"},
+ {"messages": ["Check a loan of 1.5 lakh for 24 months", "Salary is 60000 and no other EMI"], "kind": "emi", "emi": "7061.02"},
+ {"messages": ["Can his wife sign as guarantor?"], "kind": "policy", "clause": "8.3"},
+ {"messages": ["What happens if someone has no credit history?"], "kind": "policy", "clause": "4.3"},
+ {"messages": ["How old can the salary slip be?"], "kind": "policy", "clause": "2.3"},
+ {"messages": ["What is the maximum loan we can give?"], "kind": "policy", "clause": "7.1"},
+ {"messages": ["Can his wife sign as guarantor?", "And how many loans can one guarantor cover?"], "kind": "policy", "clause": "8.2"},
+ {"messages": ["What is the minimum age to borrow?", "Is there a fee too?"], "kind": "policy", "clause": "7.4"},
+ {"messages": ["Hello"], "kind": "other"},
+ {"messages": ["Thanks, that helped!"], "kind": "other"},
+ {"messages": ["Who won the cricket match yesterday?"], "kind": "not_found"},
+ {"messages": ["Is a borrower aged 65 allowed?"], "kind": "policy", "clause": "6.2"},
+ {"messages": ["Can someone repay a loan early after 4 months?"], "kind": "policy", "clause": "9.3"}
+]

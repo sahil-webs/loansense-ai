@@ -5,3 +5,4 @@ __pycache__/
 # Created when the app runs
 storage/
 mlruns/
+node_modules/
