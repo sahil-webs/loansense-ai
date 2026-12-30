@@ -1,7 +1,10 @@
 """Make fake salary slips. Run: python -m data.make_slip"""
+import random
 from pathlib import Path
 
 from fpdf import FPDF
+
+from data.slips import Slip, damage, to_picture, two_sided, values_below
 
 SAMPLES = Path(__file__).parent / "samples"
 
@@ -27,4 +30,8 @@ if __name__ == "__main__":
     # Depends on the new loan: at 12% for 24 months, Rs. 50,000 passes and Rs. 1,00,000 does not.
     make_slip(SAMPLES / "borderline.pdf", "Test Person Three", 40000, 12000)
     make_slip(SAMPLES / "over_limit.pdf", "Test Person Two", 40000, 18000)
+    # Pictures, for trying OCR. The reader finds both values in the first and none in the second.
+    slip = Slip(40000, 12000, "Test Person Four", "indian")
+    for name, layout in [("photo.jpg", two_sided), ("photo_new_layout.jpg", values_below)]:
+        damage(to_picture(layout(slip)), "photo", random.Random(1)).save(SAMPLES / name)
     print(f"Slips saved in {SAMPLES}")

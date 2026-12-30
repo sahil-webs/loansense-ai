@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS fields (
     name TEXT NOT NULL,
     original_value TEXT,                  -- what the system read; never overwritten
     corrected_value TEXT,
-    corrected_by TEXT
+    corrected_by TEXT,
+    confidence REAL                       -- 0 to 1; empty when nothing was read
 );
 CREATE TABLE IF NOT EXISTS rule_results (
     id INTEGER PRIMARY KEY,
@@ -78,10 +79,14 @@ def add_missing_columns(conn) -> None:
 
     CREATE TABLE IF NOT EXISTS skips a table that exists, so new columns are added here.
     """
-    existing = {row[1] for row in conn.execute("PRAGMA table_info(applications)")}
-    for name, kind in {"annual_rate": "TEXT", "months": "INTEGER"}.items():
+    for table, name, kind in [
+        ("applications", "annual_rate", "TEXT"),
+        ("applications", "months", "INTEGER"),
+        ("fields", "confidence", "REAL"),
+    ]:
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in existing:
-            conn.execute(f"ALTER TABLE applications ADD COLUMN {name} {kind}")
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
 
 @contextmanager

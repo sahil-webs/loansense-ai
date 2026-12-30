@@ -59,23 +59,26 @@ st.subheader(f"Application {application['id']}: {application['applicant_name']}"
 st.caption(f"Status: {application['status']}")
 
 if application["status"] == "new":
-    slip = st.file_uploader("Salary slip", type=["pdf", "txt"])
+    slip = st.file_uploader("Salary slip", type=["pdf", "png", "jpg", "jpeg", "txt"])
     if slip and st.button("Upload and read"):
-        call("POST", path + "/documents", data={"officer": officer},
-             files={"file": (slip.name, slip.getvalue())})
+        with st.spinner("Reading the slip..."):
+            call("POST", path + "/documents", data={"officer": officer},
+                 files={"file": (slip.name, slip.getvalue())})
     st.stop()
 
 st.markdown("#### Check the values")
 for field in application["fields"]:
     label = FIELD_NAMES[field["name"]]
     if field["value"] is None:
-        st.warning(f"{label} was not found. Please type it in.")
+        st.warning(f"{label} was not found. Please type it in and save.")
+    elif field["needs_check"]:
+        st.warning(f"{label} was hard to read. Compare it with the slip, then save it.")
     with st.form(f"field-{field['id']}"):
         value = st.text_input(label, field["value"] or "", disabled=decided)
         if field["corrected_by"]:
             st.caption(f"Read as {field['original_value'] or 'nothing'}, "
-                       f"corrected by {field['corrected_by']}")
-        if st.form_submit_button("Save correction", disabled=decided):
+                       f"saved by {field['corrected_by']}")
+        if st.form_submit_button("Save value", disabled=decided):
             call("PATCH", f"/fields/{field['id']}",
                  json={"value": value.replace(",", ""), "officer": officer})
 

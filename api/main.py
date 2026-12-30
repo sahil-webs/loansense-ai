@@ -14,10 +14,11 @@ from pydantic import BaseModel, Field, StringConstraints
 from agent.memo import write_memo
 from agent.rules import calculate_emi, check_emi
 from api import db
-from dl.extract import UnreadableDocument, extract_fields, read_text
+from dl.extract import FILE_TYPES, UnreadableDocument, extract_fields, read_lines
 
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024
-ALLOWED_TYPES = {".pdf", ".txt"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # phone photos are often 3 to 8 MB
+# Below this, the officer must check the value first. A starting guess: tune it on real mistakes.
+MIN_CONFIDENCE = 0.90
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
@@ -71,12 +72,22 @@ def get_application(conn, application_id):
 
 
 def get_fields(conn, application_id):
-    return conn.execute(
+    rows = conn.execute(
         """SELECT f.*, COALESCE(f.corrected_value, f.original_value) AS value
            FROM fields f JOIN documents d ON d.id = f.document_id
            WHERE d.application_id = ? ORDER BY f.id""",
         (application_id,),
     ).fetchall()
+    return [dict(row) | {"needs_check": needs_check(row)} for row in rows]
+
+
+def needs_check(field) -> bool:
+    """True until the officer saves a value that was missing or that OCR was unsure about."""
+    if field["corrected_by"]:
+        return False
+    if field["value"] is None:
+        return True
+    return field["confidence"] is not None and field["confidence"] < MIN_CONFIDENCE
 
 
 def set_status(conn, application_id, status):
@@ -108,7 +119,7 @@ def describe(conn, application_id):
         (application_id,),
     ).fetchone()
     return application | {
-        "fields": [dict(f) for f in get_fields(conn, application_id)],
+        "fields": get_fields(conn, application_id),
         "rule_results": [dict(r) | {"passed": bool(r["passed"])} for r in rules] if is_current else [],
         "memo": dict(memo) if memo and is_current else None,
         "decision": dict(decision) if decision else None,
@@ -142,13 +153,13 @@ def read_application(application_id: int):
 @app.post("/applications/{application_id}/documents", status_code=201)
 def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated[Text, Form()]):
     suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in ALLOWED_TYPES:
-        raise HTTPException(415, "Upload a PDF or text file.")
+    if suffix not in FILE_TYPES:
+        raise HTTPException(415, "Upload a PDF, PNG, JPG or text file.")
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "The file is larger than 2 MB.")
+        raise HTTPException(413, "The file is larger than 10 MB.")
     try:
-        values = extract_fields(read_text(suffix, content))
+        values = extract_fields(read_lines(suffix, content))
     except UnreadableDocument as error:
         raise HTTPException(422, str(error))
 
@@ -163,10 +174,16 @@ def upload_salary_slip(application_id: int, file: UploadFile, officer: Annotated
             "INSERT INTO documents (application_id, type, file_path) VALUES (?, 'salary_slip', ?)",
             (application_id, str(path)),
         ).lastrowid
-        for name, value in values.items():
+        for name, found in values.items():
             conn.execute(
-                "INSERT INTO fields (document_id, name, original_value) VALUES (?, ?, ?)",
-                (document_id, name, None if value is None else str(value)),
+                """INSERT INTO fields (document_id, name, original_value, confidence)
+                   VALUES (?, ?, ?, ?)""",
+                (
+                    document_id,
+                    name,
+                    None if found.value is None else str(found.value),
+                    found.confidence,
+                ),
             )
         set_status(conn, application_id, "extracted")
         log(conn, officer, "uploaded salary slip", application_id)
@@ -204,10 +221,11 @@ def review(application_id: int, body: ReviewRequest):
             raise HTTPException(
                 409, "This older application has no interest rate or months. Create a new one."
             )
-        fields = {f["name"]: f["value"] for f in get_fields(conn, application_id)}
-        missing = [name for name, value in fields.items() if value is None]
-        if missing:
-            raise HTTPException(409, f"Enter these values first: {', '.join(missing)}.")
+        rows = get_fields(conn, application_id)
+        unchecked = [row["name"] for row in rows if row["needs_check"]]
+        if unchecked:
+            raise HTTPException(409, f"Check and save these values first: {', '.join(unchecked)}.")
+        fields = {row["name"]: row["value"] for row in rows}
         salary, existing_emi = Decimal(fields["gross_salary"]), Decimal(fields["loan_emi"])
         if salary == 0:
             raise HTTPException(409, "Gross salary must be more than zero. Please correct it.")

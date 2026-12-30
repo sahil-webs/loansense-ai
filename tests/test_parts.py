@@ -1,10 +1,16 @@
+import io
+import random
 from decimal import Decimal
 
 import pytest
+from fpdf import FPDF
+from PIL import Image
 
 from agent.rules import calculate_emi, check_emi
 from data.make_slip import make_slip
-from dl.extract import UnreadableDocument, extract_fields, read_text
+from data.slips import Slip, damage, to_picture, two_sided
+from dl.extract import UnreadableDocument, extract_fields, read_lines
+from dl.ocr import Line, join_rows
 
 
 @pytest.mark.parametrize(
@@ -38,21 +44,69 @@ def test_emi_pays_off_the_loan():
     assert abs(balance) < 1
 
 
-def test_reads_a_generated_pdf(tmp_path):
+def values(text):
+    lines = [Line(line, 1.0) for line in text.splitlines()]
+    return {name: found.value for name, found in extract_fields(lines).items()}
+
+
+def test_reads_a_typed_pdf(tmp_path):
     make_slip(tmp_path / "slip.pdf", "Test Person", 40000, 18000)
-    text = read_text("slip.pdf", (tmp_path / "slip.pdf").read_bytes())
-    assert extract_fields(text) == {"gross_salary": 40000, "loan_emi": 18000}
+    found = extract_fields(read_lines(".pdf", (tmp_path / "slip.pdf").read_bytes()))
+    assert (found["gross_salary"].value, found["loan_emi"].value) == (40000, 18000)
 
 
-def test_reads_indian_number_format():
-    assert extract_fields("Gross Salary: ₹1,20,000.50")["gross_salary"] == Decimal("120000.50")
+@pytest.mark.parametrize(
+    "text, salary",
+    [
+        ("Gross Salary: ₹1,20,000.50", "120000.50"),
+        ("GrossPay....... 40,000/-", "40000"),  # OCR dropped the space
+        ("Total Earnings 40,000 Total Deductions 9,000", "40000"),
+        ("Gross Pay 40,000 3,20,000", None),  # month or year to date? do not guess
+        ("Gross Salary 40.000.00", None),  # OCR read a comma as a full stop
+        ("Annual Gross Salary 4,80,000", None),
+        ("Gross Salary: 40000\nGross Salary: 50000", None),
+        ("Basic 40000", None),
+    ],
+)
+def test_reads_salary_or_leaves_it_empty(text, salary):
+    assert values(text)["gross_salary"] == (None if salary is None else Decimal(salary))
 
 
-def test_missing_or_conflicting_values_are_not_guessed():
-    fields = extract_fields("Gross Salary: 40000\nGross Salary: 50000")
-    assert fields == {"gross_salary": None, "loan_emi": None}
+def test_joins_a_tilted_row_and_keeps_the_lowest_confidence():
+    def box(x, y):
+        return [[x, y], [x + 100, y + 5], [x + 99, y + 25], [x - 1, y + 20]]
+
+    boxes = [box(300, 15), box(0, 0), box(0, 40)]  # the row falls 5 for every 100 across
+    lines = join_rows(boxes, ["40,000", "Gross Salary", "Next"], [0.7, 0.9, 0.95])
+    assert lines == [Line("Gross Salary 40,000", 0.7), Line("Next", 0.95)]
 
 
-def test_damaged_pdf_is_reported():
+@pytest.mark.parametrize("kind", ["jpg", "pdf"])
+def test_reads_a_photo_and_a_scanned_pdf(kind):
+    slip = Slip(40000, 12000, "Test Person", "indian")
+    picture = damage(to_picture(two_sided(slip)), "photo", random.Random(1)).convert("RGB")
+    file = io.BytesIO()
+    picture.save(file, {"jpg": "JPEG", "pdf": "PDF"}[kind])
+    found = extract_fields(read_lines("." + kind, file.getvalue()))
+    assert (found["gross_salary"].value, found["loan_emi"].value) == (40000, 12000)
+    assert 0 < found["gross_salary"].confidence < 1  # proves that OCR was used
+
+
+def test_blank_picture_finds_nothing():
+    file = io.BytesIO()
+    Image.new("RGB", (400, 400), "white").save(file, "PNG")
+    assert read_lines(".png", file.getvalue()) == []
+
+
+@pytest.mark.parametrize("suffix", [".pdf", ".jpg"])
+def test_damaged_file_is_reported(suffix):
     with pytest.raises(UnreadableDocument):
-        read_text("slip.pdf", b"not a pdf")
+        read_lines(suffix, b"not a real file")
+
+
+def test_long_scan_is_refused():
+    pdf = FPDF()
+    for _ in range(4):
+        pdf.add_page()
+    with pytest.raises(UnreadableDocument, match="at most 3 pages"):
+        read_lines(".pdf", bytes(pdf.output()))
